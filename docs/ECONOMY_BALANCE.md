@@ -1,0 +1,121 @@
+# Merge Gems — Automated Economy Balance
+
+## Why this exists
+
+Economy changes should be evaluated against repeatable simulations and regression tests, rather than requiring a developer to spend hours playing each candidate build. The simulator uses the same gem definitions, economy configuration, merge rules, income calculation, and upgrade-purchase code as the browser game.
+
+This is a deterministic design model, not player telemetry. Its pacing targets are provisional design choices and should be revised if the intended game length or feel changes.
+
+## Economic invariant
+
+Every transition currently doubles the passive income rate:
+
+`2 × coinsPerSecond(gem) = coinsPerSecond(nextGem)`
+
+Therefore, merging two matching gems into the next species preserves total board income exactly. The merge is valuable because it frees a board cell and advances the Encyclopedia; it does not create money by itself. Income is tied to the number of opened Quartz-equivalent crates and the income-upgrade multiplier.
+
+The regression suite checks this invariant for every transition and for bulk merges.
+
+## Current tuning values
+
+| Rule | Value |
+| --- | ---: |
+| Starting / maximum board capacity | 8 / 16 cells |
+| Base / minimum crate interval | 30s / 9s |
+| Generator progress per tap | 3.5% initially |
+| Maximum generator progress per tap | 35% |
+| Offline earnings and crate progression cap | 8 hours per absence |
+
+| Upgrade | Base price | Price growth | Maximum levels | Total cost to max |
+| --- | ---: | ---: | ---: | ---: |
+| Quicker deliveries | 180 | ×1.65 | 8 | 14,941 |
+| Gentle nudge | 120 | ×1.55 | 13 | 64,820 |
+| Crystal knowledge | 300 | ×2 | 4 | 4,500 |
+| Expand the workbench | 10,000 | ×2 | 8 | 2,550,000 |
+
+Costs are rounded up to the next whole coin at each level. Speed bottoms out at 9 seconds; tap power tops out at 35%; income upgrades add 20% each and top out at a 2.0736× multiplier for new saves; board capacity tops out at 16 cells. Maxed upgrades display `MAX` and cannot be purchased again.
+
+## Simulation method
+
+Run:
+
+```sh
+node tools/economy-sim.mjs --hours 8
+node tools/economy-sim.mjs --sweep --hours 2
+node --test tools/economy-sim.test.mjs
+```
+
+The simulator advances in one-second steps and supports two interaction models:
+
+- **Manual:** one board click opens one crate; a merge takes two board clicks (select one gem, then select its matching partner). The player can be active continuously or in a five-minute daily session. Generator taps are modelled separately.
+- **Auto-handler upper bound:** all present crates are opened and all possible pairs are merged immediately. This intentionally optimistic mode shows the best plausible progression when board management never becomes a bottleneck.
+
+Both modes model passive income, timed and tapped crate generation, the eight-hour offline cap, board capacity, upgrade effects and costs. Manual mode opens a waiting crate before selecting the lowest-tier available matching pair, making the handling rule reproducible. A deterministic purchase policy tries upgrades in a stated priority order. It is a repeatable comparison policy, not a claim that a perfect mathematical optimiser has been found.
+
+The baseline purchase policies are:
+
+- Daily buyer: 18 board clicks/minute during a five-minute daily session; tries space, speed, income, then tap; at most one purchase/minute.
+- Continuous buyer without generator taps: auto-handler; tries speed, income, then space; at most six purchase attempts/minute.
+- Continuous buyer with 30 generator taps/minute: auto-handler; tries speed, tap, income, then space; at most six purchase attempts/minute.
+- Sensitivity sweep: same priority order as the continuous no-tap buyer, with six purchase attempts/minute.
+
+The sensitivity sweep changes one upgrade's base price at a time, leaving all other values fixed. It checks the provisional target envelope of:
+
+- First workbench expansion between 20 and 60 minutes.
+- First Ruby discovery between 60 and 120 minutes under the continuous auto-handler buyer with no generator taps.
+
+These windows are a starting point for a moderately paced prototype; they are not backed by analytics from real players.
+
+## Baseline results (current candidate)
+
+The following run uses eight simulated hours for continuous scenarios and seven simulated days for daily scenarios.
+
+| Scenario | Highest gem | Crates | Capacity | Final coins | Interpretation |
+| --- | --- | ---: | ---: | ---: | --- |
+| Hands-off idle; never opens crates | None | 8 | 8 | 0 | Board fills after about four minutes; expected because unopened crates cannot earn income. |
+| Daily casual; 5 minutes/day, 12 board clicks/min | Topaz | 89 | 8 | 1,175,469.6 | Manual crate-opening and two-click merging model; no purchases or generator taps. |
+| Daily buyer; 5 minutes/day, 18 board clicks/min | Peridot | 167 | 16 | 1,189,937.7 | Buys upgrades during sessions; offline income is capped at eight hours per absence. |
+| Continuous manual; 30 board clicks/min | Sapphire | 255 | 8 | 763,596.24 | Board management is sufficient to reach the eight-cell binary limit, then stalls without expansion. |
+| Continuous auto-handler; no upgrades | Sapphire | 255 | 8 | 763,776 | Ideal crate handling still reaches the same eight-cell capacity limit. |
+| Continuous auto-handler buyer; no generator taps | Ruby | 3,105 | 16 | 8,227,007.95 | Ruby appears at 91.02 minutes; first board expansion is purchased at 37.52 minutes. |
+| Continuous auto-handler buyer; 30 generator taps/min | Ruby | 4,095 | 16 | 18,148,086.67 | Faster progression reaches the current 16-cell endgame ceiling later in the run. |
+| Auto-handler stress; 300 generator taps/min | Ruby | 4,095 | 16 | 23,829,398.35 | Deliberate high-input stress case, not a representative player profile. |
+
+The scripted no-tap buyer's first-discovery timeline is Quartz 0.50m, Amethyst 1.00m, Citrine 2.00m, Rose Quartz 4.00m, Garnet 7.55m, Peridot 13.23m, Topaz 21.95m, Sapphire 33.42m, Emerald 52.62m, and Ruby 91.02m.
+
+The daily and manual scenarios are approximations of player activity. They make click rate explicit, but they cannot reproduce attention, hesitation, device latency, or whether someone chooses to open a crate rather than merge. The auto-handler results are upper bounds, not realistic promises.
+
+## Sensitivity check
+
+The nine one-variable price candidates all remain inside the provisional target windows:
+
+| Parameter | Tested base prices | First expansion range | Ruby discovery range | Result |
+| --- | --- | --- | --- | --- |
+| Workbench expansion | 5,000 / 10,000 / 20,000 | 32.02–41.52 min | 91.02–91.18 min | 3/3 pass |
+| Crate speed | 120 / 180 / 300 | 33.68–43.52 min | 88.97–94.32 min | 3/3 pass |
+| Income multiplier | 200 / 300 / 500 | 36.02–39.85 min | 90.50–91.45 min | 3/3 pass |
+
+This suggests that the chosen middle values are not fragile to small price changes in the tested range. It does not prove that all combinations or all player styles are balanced.
+
+## Save compatibility
+
+The old save loader already capped the persisted income multiplier at 1,000×. Migration preserves the value existing players had earned up to that previous ceiling, infers their existing upgrade levels, and marks the old unlimited income-upgrade tier as maxed. This avoids silently removing a legacy player's income while preventing further fixed-price purchases. New saves use the finite 2.0736× cap.
+
+Old gem `level` values continue to migrate into the distinct-gem progression; they do not become a strength stat.
+
+## Known design limit: full Ruby-era board
+
+With the current ten-gem chain, a 16-cell board can eventually contain seven Rubies and one of each lower species. There is then no mergeable pair and no capacity upgrade left. The UI now reports that the collection is complete for the current content instead of recommending an unavailable expansion.
+
+This is a real content ceiling, not an economy-price problem. A future milestone must extend the endgame with additional gem tiers, a recycling/selling action, or another meaningful way to reclaim cells. The prototype intentionally does not invent that mechanic as part of the economy pass.
+
+## Reproducible browser and regression checks
+
+Run:
+
+```sh
+node tools/browser-qa.mjs
+node --test tools/economy-sim.test.mjs
+```
+
+The Chromium harness exercises the actual repository HTML, CSS and JavaScript source in an isolated browser document. It checks desktop and mobile overflow, upgrade prices/purchases/caps, legacy migration, crate opening and passive income, merging, full-board recovery, the maximum-capacity message, and browser errors. It has no npm package dependency; set `CHROME_BIN` if Chromium is not on `PATH`.
