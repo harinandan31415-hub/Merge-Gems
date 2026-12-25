@@ -11,13 +11,22 @@
 - Removed the crate reserve. Generator progress now pauses whenever all unlocked cells are occupied, including during offline progression.
 - Fixed the NaN coin bug by excluding crate cells from gem income calculations and sanitizing non-finite saved currency values.
 - Normal crates now reveal Quartz. Merging two identical gems creates the next distinct gem in the progression, from Amethyst through Ruby; no strength or level values remain.
-- Updated the Encyclopedia to show only gems already discovered.
+- Updated the Encyclopedia to show discovered gems only.
 - Added migration for older saves: old gem levels are translated into the equivalent position in the new species progression.
-- Next: browser QA at desktop and mobile sizes, then tune the economy based on actual play.
 
 ## 2026-12-25 — Browser QA
 - Ran the current v1-next HTML, CSS, and JavaScript sources through headless Chromium at desktop and mobile viewport sizes, from 761×480 desktop through 1440×900 and 320×568 mobile through 760×800.
 - Verified no JavaScript runtime errors or horizontal overflow. Desktop layouts stayed within the viewport, including short-height windows; mobile layouts stacked and used normal vertical page scrolling.
 - Exercised fresh saves, the discovered-only Encyclopedia, crate generation and opening, passive Quartz coin income, Quartz-to-Amethyst merging and dust rewards, full-board pause/resume, offline crate generation with no reserve, and legacy-save migration with invalid coin-value sanitization.
 - No game-code or layout fixes were required. With all ten entries unlocked, the Encyclopedia uses its own internal scroll area on shorter desktop viewports; the main desktop page remains fixed.
-- Economy tuning remains open for a separate playtest.
+
+## 2026-12-25 — Simulation-driven economy tuning
+- Replaced subjective manual economy tuning with a deterministic, dependency-free simulator that imports the game's live gem data, economy config, merge rules, income calculation, and upgrade-purchase logic.
+- Added a shared economy configuration for board size/capacity, crate timing, offline limits, click progression, upgrade prices, growth rates, and maximum levels. The browser game and simulator now read the same source of truth.
+- Added manual interaction scenarios: a crate takes one board click to open and a matching pair takes two clicks to select/merge. Added daily five-minute sessions, continuous manual handling, and an optimistic auto-handler upper bound; generator taps and upgrade purchases are modelled separately.
+- Fixed the previous unlimited fixed-price income-upgrade exploit. The four income levels now cost 300, 600, 1,200, and 2,400 coins and cap new saves at 2.0736×. Speed, tap, and capacity upgrades now have escalating prices, visible levels, and explicit `MAX` states; no-effect purchases are not offered.
+- Preserved old-save compatibility: old upgrade levels are inferred from saved interval, click power, income multiplier, and capacity. Existing income multipliers are retained up to the old 1,000× load ceiling, while the old income upgrade is marked maxed so it cannot be purchased further.
+- Simulation baseline: the scripted no-tap buyer first expands at 37.52 minutes and discovers Ruby at 91.02 minutes. All nine one-variable price-sensitivity candidates passed the provisional 20–60 minute first-expansion and 60–120 minute Ruby windows. These are design targets, not real-player analytics.
+- Verified the merge-income invariant for every gem pair: two gems at rate R become one gem at rate 2R, preserving income exactly. This confirms merging is a space/progression action, not a currency exploit.
+- Added a reproducible Node test suite and a dependency-free Chromium harness. Final test run: 11/11 economy tests passed; 28/28 browser checks passed, including 1440×900/1024×600 desktop and 390×844/320×568 mobile layouts, upgrade purchases/caps, old-save migration, crate opening/passive income, merges, board recovery, endgame messaging, and no browser runtime errors.
+- Identified the expected 16-cell Ruby-era terminal ceiling: seven Rubies plus one of each lower gem tier can fill all cells with no merge available. The UI now explains that current content is complete; a future gem/content milestone must add another way to reclaim cells.
