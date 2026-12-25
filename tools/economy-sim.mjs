@@ -1,0 +1,504 @@
+#!/usr/bin/env node
+/**
+ * Deterministic, dependency-free economy simulator for Merge Gems.
+ *
+ * Usage:
+ *   node tools/economy-sim.mjs
+ *   node tools/economy-sim.mjs --hours 8 --json
+ *
+ * This models economic/game rules, not animation timing. Active players are
+ * assumed to open every available crate and merge every available pair as
+ * soon as possible. This is an explicit optimistic interaction bound.
+ */
+import { GEMS, STARTING_GEM } from "../src/js/data/gems.js";
+import { ECONOMY, UPGRADES } from "../src/js/data/economy.js";
+import { calculateIncome, buyUpgrade as applyUpgrade, getNextGemId, getUpgradeCost, hasMergeablePair as boardHasMergeablePair } from "../src/js/core/economy.js";
+
+export const CURRENT_RULES = Object.freeze({ ...ECONOMY, upgrades: UPGRADES });
+
+const GEM_INDEX = new Map(GEMS.map((gem, index) => [gem.id, index]));
+const GEM_BY_ID = new Map(GEMS.map(gem => [gem.id, gem]));
+const CHECKPOINT_MINUTES = [5, 15, 30, 60, 120, 240, 480];
+const round = (value, digits = 2) => Number(value.toFixed(digits));
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+export function upgradeCost(rules, id, level) {
+  return getUpgradeCost(id, level, rules.upgrades);
+}
+
+export function boardIncome(cells, multiplier = 1) {
+  return calculateIncome(cells, multiplier);
+}
+
+export function mergeAllPairs(cells) {
+  const board = cells.map(cell => cell ? { ...cell } : null);
+  let merges = 0;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let level = 0; level < GEMS.length - 1; level++) {
+      const id = GEMS[level].id;
+      const pair = [];
+      for (let index = 0; index < board.length; index++) {
+        if (board[index]?.type === id) pair.push(index);
+        if (pair.length === 2) break;
+      }
+      if (pair.length === 2) {
+        const nextGem = getNextGemId(id, id);
+        if (!nextGem) continue;
+        board[pair[0]] = null;
+        board[pair[1]] = { type: nextGem };
+        merges++;
+        changed = true;
+        break;
+      }
+    }
+  }
+  return { cells: board.filter(Boolean), merges };
+}
+
+function createScenarioState(rules) {
+  return {
+    timeSeconds: 0,
+    coins: 0,
+    totalEarned: 0,
+    totalSpent: 0,
+    dust: 0,
+    cells: [],
+    capacity: rules.startingCapacity,
+    crateProgressMs: 0,
+    crateInterval: rules.baseCrateIntervalMs,
+    clickPower: rules.startingClickPower,
+    incomeMultiplier: rules.incomeMultiplierStart,
+    upgradeLevels: { speed: 0, tap: 0, income: 0, space: 0 },
+    upgradePurchases: { speed: 0, tap: 0, income: 0, space: 0 },
+    selectedGem: null,
+    actionFraction: 0,
+    boardActions: 0,
+    cratesSpawned: 0,
+    cratesOpened: 0,
+    merges: 0,
+    maxOccupancy: 0,
+    boardFullSeconds: 0,
+    blockedFullSeconds: 0,
+    milestones: {},
+    checkpoints: [],
+    nonFiniteDetected: false,
+    incomeMultiplierCapReached: false,
+    purchaseEvents: []
+  };
+}
+
+function isFull(state) {
+  return state.cells.length >= state.capacity;
+}
+
+function hasMergeablePair(state) {
+  return boardHasMergeablePair(state.cells, { countCratesAsStartingGems: true });
+}
+
+function openAndMerge(state) {
+  let opened = 0;
+  for (const cell of state.cells) {
+    if (cell?.type === "crate") {
+      cell.type = STARTING_GEM;
+      opened++;
+    }
+  }
+  state.cratesOpened += opened;
+  if (opened && !state.milestones[STARTING_GEM]) {
+    state.milestones[STARTING_GEM] = state.timeSeconds;
+  }
+  const result = mergeAllPairs(state.cells);
+  state.cells = result.cells;
+  state.merges += result.merges;
+  state.dust += result.merges;
+  for (const cell of state.cells) {
+    const index = GEM_INDEX.get(cell.type);
+    if (index === undefined) continue;
+    for (let level = 1; level <= index; level++) {
+      const id = GEMS[level].id;
+      if (!state.milestones[id]) state.milestones[id] = state.timeSeconds;
+    }
+  }
+}
+
+function performBoardAction(state) {
+  // One simulated board click: open the oldest crate first; once no crates
+  // remain, select a matching gem (first click) and merge it (second click).
+  const crateIndex = state.cells.findIndex(cell => cell?.type === "crate");
+  if (crateIndex >= 0) {
+    state.cells[crateIndex] = { type: STARTING_GEM };
+    state.cratesOpened++;
+    state.selectedGem = null;
+    if (!state.milestones[STARTING_GEM]) state.milestones[STARTING_GEM] = state.timeSeconds;
+    return "open";
+  }
+
+  for (const gem of GEMS) {
+    if (!gem.mergeInto) continue;
+    const indices = [];
+    for (let index = 0; index < state.cells.length; index++) {
+      if (state.cells[index]?.type === gem.id) indices.push(index);
+      if (indices.length === 2) break;
+    }
+    if (indices.length < 2) continue;
+    if (state.selectedGem !== gem.id) {
+      state.selectedGem = gem.id;
+      return "select";
+    }
+
+    state.cells[indices[0]] = null;
+    state.cells[indices[1]] = { type: gem.mergeInto };
+    state.cells = state.cells.filter(Boolean);
+    state.selectedGem = null;
+    state.merges++;
+    state.dust++;
+    const nextIndex = GEM_INDEX.get(gem.mergeInto);
+    for (let level = 1; level <= nextIndex; level++) {
+      const id = GEMS[level].id;
+      if (!state.milestones[id]) state.milestones[id] = state.timeSeconds;
+    }
+    return "merge";
+  }
+  state.selectedGem = null;
+  return "none";
+}
+
+function spawnCrate(state, active) {
+  if (isFull(state)) return false;
+  state.cells.push({ type: "crate" });
+  state.cratesSpawned++;
+  if (active) openAndMerge(state);
+  return true;
+}
+
+function purchaseUpgrade(state, rules, id) {
+  const result = applyUpgrade(state, id, { economy: rules, upgrades: rules.upgrades });
+  if (!result.success) return false;
+  state.totalSpent += result.cost;
+  state.upgradePurchases[id]++;
+  state.purchaseEvents.push({
+    minute: round(state.timeSeconds / 60, 2),
+    upgrade: id,
+    level: result.level,
+    cost: result.cost,
+    balance: round(state.coins)
+  });
+  return true;
+}
+
+function getActivity(scenario, second) {
+  if (scenario.activity === "continuous") return true;
+  if (scenario.activity === "idle") return false;
+  const day = 24 * 60 * 60;
+  const sessionLength = scenario.sessionMinutes * 60;
+  return ((second - 1) % day) < sessionLength;
+}
+
+function shouldTap(scenario, state, second) {
+  if (!scenario.tapsPerMinute) return 0;
+  const targetClicks = scenario.tapsPerMinute / 60;
+  state.tapFraction = (state.tapFraction ?? 0) + targetClicks;
+  const clicks = Math.floor(state.tapFraction + 1e-9);
+  state.tapFraction -= clicks;
+  return clicks;
+}
+
+function buyAccordingToPolicy(state, rules, scenario) {
+  if (!scenario.purchaseOrder?.length) return;
+  const ordersPerMinute = scenario.purchasesPerMinute ?? 1;
+  state.purchaseFraction = (state.purchaseFraction ?? 0) + ordersPerMinute / 60;
+  if (state.purchaseFraction < 1) return;
+  state.purchaseFraction -= Math.floor(state.purchaseFraction);
+  for (const id of scenario.purchaseOrder) {
+    if (purchaseUpgrade(state, rules, id)) return;
+  }
+}
+
+function recordCheckpoint(state, minute) {
+  const gemCounts = Object.fromEntries(GEMS.map(gem => [gem.name, 0]));
+  for (const cell of state.cells) {
+    if (cell?.type && cell.type !== "crate") {
+      const name = GEM_BY_ID.get(cell.type)?.name;
+      if (name) gemCounts[name]++;
+    }
+  }
+  const highestGem = [...state.cells]
+    .filter(cell => cell && cell.type !== "crate")
+    .map(cell => GEM_INDEX.get(cell.type))
+    .reduce((best, value) => Math.max(best, value), -1);
+  state.checkpoints.push({
+    minute,
+    crates: state.cratesSpawned,
+    opened: state.cratesOpened,
+    highestGem: highestGem < 0 ? "None" : GEMS[highestGem].name,
+    occupied: state.cells.length,
+    capacity: state.capacity,
+    boardFull: isFull(state),
+    incomePerSecond: round(boardIncome(state.cells, state.incomeMultiplier), 3),
+    coins: round(state.coins),
+    multiplier: round(state.incomeMultiplier, 3),
+    crateIntervalSeconds: round(state.crateInterval / 1000, 2),
+    clickPower: round(state.clickPower, 3),
+    gemCounts
+  });
+}
+
+export function simulateScenario({
+  rules = CURRENT_RULES,
+  hours = 8,
+  activity = "continuous",
+  sessionMinutes = 5,
+  tapsPerMinute = 0,
+  interactionMode = "auto",
+  actionsPerMinute = 0,
+  purchaseOrder = [],
+  purchasesPerMinute = 1,
+  name = "scenario"
+} = {}) {
+  const state = createScenarioState(rules);
+  const duration = Math.max(1, Math.floor(hours * 60 * 60));
+  const checkpointSeconds = new Map(CHECKPOINT_MINUTES.map(minute => [minute * 60, minute]));
+  let previousActive = false;
+  let offlineBudget = 0;
+  state.tapFraction = 0;
+  state.purchaseFraction = 0;
+
+  for (let second = 1; second <= duration; second++) {
+    state.timeSeconds = second;
+    const active = getActivity({ activity, sessionMinutes }, second);
+    if (active && !previousActive) {
+      offlineBudget = 0;
+      if (interactionMode === "auto") openAndMerge(state);
+      else state.selectedGem = null;
+    }
+
+    // Offline earnings and crate progress both stop after the configured cap.
+    const offlineCanProcess = active || offlineBudget < rules.offlineCapSeconds;
+    if (offlineCanProcess) {
+      const earned = boardIncome(state.cells, state.incomeMultiplier);
+      state.coins += earned;
+      state.totalEarned += earned;
+    }
+
+    if (active) {
+      const clicks = shouldTap({ tapsPerMinute }, state, second);
+      for (let click = 0; click < clicks; click++) {
+        if (isFull(state)) break;
+        state.crateProgressMs += state.crateInterval * state.clickPower;
+        if (state.crateProgressMs >= state.crateInterval) {
+          state.crateProgressMs -= state.crateInterval;
+          spawnCrate(state, interactionMode === "auto");
+        }
+      }
+      if (interactionMode === "manual" && actionsPerMinute > 0) {
+        state.actionFraction += actionsPerMinute / 60;
+        const actions = Math.floor(state.actionFraction + 1e-9);
+        state.actionFraction -= actions;
+        for (let action = 0; action < actions; action++) {
+          const result = performBoardAction(state);
+          if (result !== "none") state.boardActions++;
+        }
+      }
+      buyAccordingToPolicy(state, rules, { purchaseOrder, purchasesPerMinute });
+    }
+
+    // Offline time elapses even when the board is full; full boards only pause crates.
+    if (!active) offlineBudget++;
+    if (!isFull(state) && offlineCanProcess) {
+      state.crateProgressMs += 1000;
+      if (state.crateProgressMs >= state.crateInterval) {
+        state.crateProgressMs -= state.crateInterval;
+        spawnCrate(state, active && interactionMode === "auto");
+      }
+    }
+
+    if (isFull(state)) {
+      state.boardFullSeconds++;
+      if (!hasMergeablePair(state)) state.blockedFullSeconds++;
+    }
+    state.maxOccupancy = Math.max(state.maxOccupancy, state.cells.length);
+
+    if (!Number.isFinite(state.coins) || !Number.isFinite(state.totalEarned) || !Number.isFinite(state.incomeMultiplier)) {
+      state.nonFiniteDetected = true;
+      break;
+    }
+    if (state.incomeMultiplier > 1000) state.incomeMultiplierCapReached = true;
+
+    if (checkpointSeconds.has(second)) recordCheckpoint(state, checkpointSeconds.get(second));
+    previousActive = active;
+  }
+
+  const finalGemCounts = Object.fromEntries(GEMS.map(gem => [gem.name, 0]));
+  for (const cell of state.cells) {
+    if (cell?.type && cell.type !== "crate") {
+      const name = GEM_BY_ID.get(cell.type)?.name;
+      if (name) finalGemCounts[name]++;
+    }
+  }
+  const highestGem = [...state.cells]
+    .filter(cell => cell && cell.type !== "crate")
+    .map(cell => GEM_INDEX.get(cell.type))
+    .reduce((best, value) => Math.max(best, value), -1);
+
+  return {
+    name,
+    hours,
+    activity,
+    sessionMinutes: activity === "session" ? sessionMinutes : null,
+    tapsPerMinute,
+    interactionMode,
+    actionsPerMinute: interactionMode === "manual" ? actionsPerMinute : null,
+    boardActions: state.boardActions,
+    highestGem: highestGem < 0 ? "None" : GEMS[highestGem].name,
+    firstDiscoveryMinutes: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [GEM_BY_ID.get(id).name, round(seconds / 60, 2)])),
+    cratesSpawned: state.cratesSpawned,
+    cratesOpened: state.cratesOpened,
+    merges: state.merges,
+    dust: state.dust,
+    capacity: state.capacity,
+    occupied: state.cells.length,
+    maxOccupancy: state.maxOccupancy,
+    boardFullMinutes: round(state.boardFullSeconds / 60, 2),
+    blockedFullMinutes: round(state.blockedFullSeconds / 60, 2),
+    incomePerSecond: round(boardIncome(state.cells, state.incomeMultiplier), 3),
+    coins: Number.isFinite(state.coins) ? round(state.coins) : String(state.coins),
+    totalEarned: Number.isFinite(state.totalEarned) ? round(state.totalEarned) : String(state.totalEarned),
+    totalSpent: round(state.totalSpent),
+    multiplier: Number.isFinite(state.incomeMultiplier) ? round(state.incomeMultiplier, 3) : String(state.incomeMultiplier),
+    crateIntervalSeconds: round(state.crateInterval / 1000, 2),
+    clickPower: round(state.clickPower, 3),
+    upgradePurchases: state.upgradePurchases,
+    purchaseEvents: state.purchaseEvents,
+    finalGemCounts,
+    checkpoints: state.checkpoints,
+    nonFiniteDetected: state.nonFiniteDetected,
+    incomeMultiplierCapReached: state.incomeMultiplierCapReached
+  };
+}
+
+export function runBaselineSuite(hours = 8) {
+  const scenarios = [
+    { name: "Hands-off idle (no opening, no taps)", activity: "idle", tapsPerMinute: 0, hours },
+    { name: "Daily casual (5-minute session; manual 12 board clicks/min)", activity: "session", sessionMinutes: 5, interactionMode: "manual", actionsPerMinute: 12, tapsPerMinute: 0, hours: 24 * 7 },
+    { name: "Daily casual buyer (5-minute session)", activity: "session", sessionMinutes: 5, interactionMode: "manual", actionsPerMinute: 18, tapsPerMinute: 0, hours: 24 * 7, purchaseOrder: ["space", "speed", "income", "tap"], purchasesPerMinute: 1 },
+    { name: "Continuous manual (30 board clicks/min)", activity: "continuous", interactionMode: "manual", actionsPerMinute: 30, tapsPerMinute: 0, hours },
+    { name: "Continuous auto-handler, no upgrades", activity: "continuous", interactionMode: "auto", tapsPerMinute: 0, hours },
+    {
+      name: "Continuous auto-handler buyer, no taps",
+      activity: "continuous", interactionMode: "auto", tapsPerMinute: 0, hours,
+      purchaseOrder: ["speed", "income", "space"], purchasesPerMinute: 6
+    },
+    {
+      name: "Continuous auto-handler buyer, 30 generator taps/min",
+      activity: "continuous", interactionMode: "auto", tapsPerMinute: 30, hours,
+      purchaseOrder: ["speed", "tap", "income", "space"], purchasesPerMinute: 6
+    },
+    {
+      name: "Auto-handler generator stress, 300 taps/min",
+      activity: "continuous", interactionMode: "auto", tapsPerMinute: 300, hours,
+      purchaseOrder: ["speed", "tap", "income", "space"], purchasesPerMinute: 6
+    }
+  ];
+  return scenarios.map(scenario => simulateScenario({ ...scenario, name: scenario.name }));
+}
+
+export function runSensitivitySweep(hours = 2) {
+  const dimensions = [
+    { key: "space.baseCost", values: [5_000, 10_000, 20_000] },
+    { key: "speed.baseCost", values: [120, 180, 300] },
+    { key: "income.baseCost", values: [200, 300, 500] }
+  ];
+  const results = [];
+  for (const dimension of dimensions) {
+    for (const value of dimension.values) {
+      const [upgradeId, property] = dimension.key.split(".");
+      const upgrades = {
+        ...CURRENT_RULES.upgrades,
+        [upgradeId]: { ...CURRENT_RULES.upgrades[upgradeId], [property]: value }
+      };
+      const rules = { ...CURRENT_RULES, upgrades };
+      const result = simulateScenario({
+        rules,
+        hours,
+        activity: "continuous",
+        tapsPerMinute: 0,
+        purchaseOrder: ["speed", "income", "space"],
+        purchasesPerMinute: 6,
+        name: `${dimension.key}=${value}`
+      });
+      const firstSpace = result.purchaseEvents.find(event => event.upgrade === "space")?.minute ?? null;
+      const rubyMinutes = result.firstDiscoveryMinutes.Ruby ?? null;
+      results.push({
+        parameter: dimension.key,
+        value,
+        firstSpaceMinutes: firstSpace,
+        rubyMinutes,
+        capacityAtEnd: result.capacity,
+        totalSpent: result.totalSpent,
+        totalEarned: result.totalEarned,
+        finite: !result.nonFiniteDetected,
+        targetPass: firstSpace !== null && firstSpace >= 20 && firstSpace <= 60 && rubyMinutes !== null && rubyMinutes >= 60 && rubyMinutes <= 120 && !result.nonFiniteDetected
+      });
+    }
+  }
+  return results;
+}
+
+function sensitivityReport(results) {
+  const columns = ["parameter", "value", "firstSpaceMinutes", "rubyMinutes", "capacityAtEnd", "totalSpent", "targetPass"];
+  const rows = results.map(result => Object.fromEntries(columns.map(column => [column, result[column]])));
+  const widths = Object.fromEntries(columns.map(column => [column, Math.max(column.length, ...rows.map(row => String(row[column]).length))]));
+  const line = values => `| ${values.map((value, index) => String(value).padEnd(widths[columns[index]])).join(" | ")} |`;
+  return [line(columns), line(columns.map(column => "-".repeat(widths[column]))), ...rows.map(row => line(columns.map(column => row[column])))].join("\n");
+}
+
+function compactReport(results) {
+  const rows = results.map(result => ({
+    Scenario: result.name,
+    "Highest gem": result.highestGem,
+    "Crates": result.cratesSpawned,
+    "Capacity": result.capacity,
+    "Income/s": result.incomePerSecond,
+    "Coins": result.coins,
+    "Income multiplier": result.multiplier,
+    "Crate interval": `${result.crateIntervalSeconds}s`,
+    "Board full (min)": result.boardFullMinutes,
+    "Blocked full (min)": result.blockedFullMinutes,
+    "Non-finite": result.nonFiniteDetected ? "YES" : "no"
+  }));
+  const columns = Object.keys(rows[0]);
+  const widths = Object.fromEntries(columns.map(column => [column, Math.max(column.length, ...rows.map(row => String(row[column]).length))]));
+  const line = values => `| ${values.map((value, index) => String(value).padEnd(widths[columns[index]])).join(" | ")} |`;
+  return [line(columns), line(columns.map(column => "-".repeat(widths[column]))), ...rows.map(row => line(columns.map(column => row[column])))].join("\n");
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const hoursIndex = process.argv.indexOf("--hours");
+  const hours = hoursIndex >= 0 ? Number(process.argv[hoursIndex + 1]) : 8;
+  if (process.argv.includes("--sweep")) {
+    const sweep = runSensitivitySweep(Number.isFinite(hours) && hours > 0 ? hours : 2);
+    if (process.argv.includes("--json")) process.stdout.write(`${JSON.stringify(sweep, null, 2)}\n`);
+    else {
+      console.log(`# Economy parameter sensitivity sweep (${hours}h per candidate)`);
+      console.log("\nEach candidate changes one base upgrade price while holding every other rule constant. The auto-handler opens and merges immediately; the priority-policy buyer purchases at most 6 upgrades/minute and does not use generator taps. Target window: first board expansion 20–60 minutes; Ruby discovery 60–120 minutes.\n");
+      console.log(sensitivityReport(sweep));
+    }
+  } else {
+    const results = runBaselineSuite(Number.isFinite(hours) && hours > 0 ? hours : 8);
+    if (process.argv.includes("--json")) {
+      process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
+    } else {
+      console.log(`# Merge Gems economy simulation — shared game rules (${hours}h active scenarios)`);
+      console.log("\nAuto-handler scenarios optimistically open every crate and merge all possible pairs as soon as possible. Manual scenarios instead model one board click per action: one click opens a crate; two clicks select and merge a matching pair. Daily scenarios use five-minute sessions over seven days. Offline income and crate progress are capped at 8 hours per absence.\n");
+      console.log(compactReport(results));
+      console.log("\n## First-discovery times (minutes from new save)");
+      for (const result of results) console.log(`- **${result.name}:** ${JSON.stringify(result.firstDiscoveryMinutes)}`);
+      console.log("\n## Upgrade purchase limits and totals");
+      for (const result of results.filter(item => item.purchaseEvents.length)) {
+        console.log(`- **${result.name}:** ${JSON.stringify(result.upgradePurchases)}; total spent ${result.totalSpent}; final multiplier ${result.multiplier}; non-finite=${result.nonFiniteDetected}.`);
+      }
+    }
+  }
+}
