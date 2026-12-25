@@ -12,7 +12,8 @@
 - [x] Encyclopedia shows discovered gems only
 - [x] Local save and capped offline progress
 - [x] Compact desktop dashboard and stacked narrow-screen layout
-- [ ] Browser QA and economy tuning
+- [x] Browser QA across desktop and mobile viewports
+- [ ] Economy tuning based on playtesting
 
 ## Milestone 2: Idle and collection depth
 - [ ] Mystery presents and geode crates
