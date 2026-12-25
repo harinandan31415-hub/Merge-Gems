@@ -14,3 +14,10 @@
 - Updated the Encyclopedia to show only gems already discovered.
 - Added migration for older saves: old gem levels are translated into the equivalent position in the new species progression.
 - Next: browser QA at desktop and mobile sizes, then tune the economy based on actual play.
+
+## 2026-12-25 — Browser QA
+- Ran the current v1-next HTML, CSS, and JavaScript sources through headless Chromium at desktop and mobile viewport sizes, from 761×480 desktop through 1440×900 and 320×568 mobile through 760×800.
+- Verified no JavaScript runtime errors or horizontal overflow. Desktop layouts stayed within the viewport, including short-height windows; mobile layouts stacked and used normal vertical page scrolling.
+- Exercised fresh saves, the discovered-only Encyclopedia, crate generation and opening, passive Quartz coin income, Quartz-to-Amethyst merging and dust rewards, full-board pause/resume, offline crate generation with no reserve, and legacy-save migration with invalid coin-value sanitization.
+- No game-code or layout fixes were required. With all ten entries unlocked, the Encyclopedia uses its own internal scroll area on shorter desktop viewports; the main desktop page remains fixed.
+- Economy tuning remains open for a separate playtest.
