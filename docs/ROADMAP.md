@@ -4,20 +4,21 @@
 - [x] Project structure and browser entry point
 - [x] Grid board and cell capacity
 - [x] Timed crate generator and tap acceleration
-- [x] Open crates into random gemstones
-- [x] Merge matching gem identity and level
-- [x] Passive coin income
+- [x] Stop crate generation while the board is full
+- [x] Open normal crates into the starting gem (Quartz)
+- [x] Merge matching gems into a distinct next gem
+- [x] Passive coin income with crate-safe calculation
 - [x] Starter upgrades
-- [x] Gem collection journal
+- [x] Encyclopedia shows discovered gems only
 - [x] Local save and capped offline progress
+- [x] Compact desktop dashboard and stacked narrow-screen layout
 - [ ] Browser QA and economy tuning
 
 ## Milestone 2: Idle and collection depth
 - [ ] Mystery presents and geode crates
-- [ ] Crate reserve interface and claim flow
 - [ ] More gem families and reviewed facts
 - [ ] Upgrade tiers and costs
-- [ ] Gem-level visual progression
+- [ ] Visual identity for each discovered gem
 - [ ] Save export/import
 
 ## Milestone 3: Strategy
@@ -25,7 +26,7 @@
 - [ ] Optional daily puzzle boards
 - [ ] Special board cells
 - [ ] Gem resonance sets
-- [ ] Gem storage vault
+- [ ] Board themes and decorations
 
 ## Milestone 4: Presentation and release
 - [ ] Original gem and crate artwork
