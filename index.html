@@ -1,9 +1,70 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172b35"><meta name="description" content="A cozy gemstone merging and idle puzzle game."><title>Merge Gems</title><link rel="stylesheet" href="src/css/main.css"></head>
-<body><main class="game-shell">
-<header class="topbar"><a class="brand" href="./"><span class="brand-mark">✧</span>MERGE <b>GEMS</b></a><div class="wallet"><div class="wallet-item">◈ <strong id="coins">0</strong><small>COINS</small></div><div class="wallet-item">✦ <strong id="dust">0</strong><small>DUST</small></div></div></header>
-<section class="welcome"><div><p class="eyebrow">YOUR LITTLE CRYSTAL SANCTUARY</p><h1>A place to <em>grow</em> something beautiful.</h1><p class="subheading">Open crates, discover gems, and let your collection shine.</p></div><div class="level-pill">SANCTUARY <b id="sanctuary-level">1</b></div></section>
-<section class="board-panel panel"><div class="section-heading"><div><p class="eyebrow">THE WORKBENCH</p><h2>Gem board</h2></div><div class="board-count"><b id="occupied-count">0</b> / <span id="capacity">8</span> cells</div></div><div id="board" class="board" role="grid" aria-label="Gem board"></div><p class="board-hint" id="board-hint">Open a crate, then select two matching gems to merge them.</p></section>
-<section class="generator-panel panel"><div class="generator-copy"><div><p class="eyebrow">NEXT ARRIVAL</p><h2>Crate generator</h2></div><span id="crate-timer" class="timer">30s</span></div><button id="crate-button" class="crate-button" type="button"><span id="crate-art" class="crate-art">▧</span><span class="crate-progress"><span id="crate-progress-fill"></span></span><span class="crate-label" id="crate-label">Tap to speed up</span></button><div class="generator-footer"><span>Wooden crate · Common</span><span id="crate-rate">Next crate in 30s</span></div></section>
-<nav class="bottom-nav" aria-label="Game sections"><button class="nav-button active" data-tab="sanctuary">⌂ Sanctuary</button><button class="nav-button" data-tab="shop">✧ Upgrades</button><button class="nav-button" data-tab="collection">▤ Collection</button></nav><section id="tab-content" class="tab-content panel" aria-live="polite"></section>
-<footer><span>MERGE GEMS</span><span>Take your time. Let it sparkle.</span><button id="reset-button">Reset save</button></footer></main><div id="toast" class="toast" role="status" aria-live="polite"></div><script type="module" src="src/js/main.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#172b35">
+  <meta name="description" content="A cozy gemstone merging and idle puzzle game.">
+  <title>Merge Gems</title>
+  <link rel="stylesheet" href="src/css/main.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <a class="brand" href="./"><span class="brand-mark">✧</span>MERGE <b>GEMS</b></a>
+      <div class="wallet" aria-label="Your resources">
+        <div class="wallet-item">◈ <strong id="coins">0.0</strong><small>COINS</small></div>
+        <div class="wallet-item">✦ <strong id="dust">0</strong><small>DUST</small></div>
+      </div>
+    </header>
+
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">YOUR LITTLE CRYSTAL SANCTUARY</p>
+        <h1>A place to <em>grow</em> something beautiful.</h1>
+        <p class="subheading">Open crates, discover gems, and let your collection shine.</p>
+      </div>
+      <div class="level-pill">SANCTUARY <b id="sanctuary-level">1</b></div>
+    </section>
+
+    <section class="board-panel panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">THE WORKBENCH</p><h2>Gem board</h2></div>
+        <div class="board-count"><b id="occupied-count">0</b> / <span id="capacity">8</span> cells</div>
+      </div>
+      <div id="board" class="board" role="grid" aria-label="Gem board"></div>
+      <p class="board-hint" id="board-hint">Open a crate, then merge two matching gems.</p>
+    </section>
+
+    <aside class="side-column">
+      <section class="generator-panel panel">
+        <div class="generator-copy">
+          <div><p class="eyebrow">NEXT ARRIVAL</p><h2>Crate generator</h2></div>
+          <span id="crate-timer" class="timer">30s</span>
+        </div>
+        <button id="crate-button" class="crate-button" type="button">
+          <span id="crate-art" class="crate-art">▧</span>
+          <span class="crate-progress"><span id="crate-progress-fill"></span></span>
+          <span class="crate-label" id="crate-label">Tap to speed up</span>
+        </button>
+        <div class="generator-footer"><span>Wooden crate · Common</span><span id="crate-rate">Next crate in 30s</span></div>
+      </section>
+
+      <nav class="bottom-nav" aria-label="Game sections">
+        <button class="nav-button active" data-tab="sanctuary">⌂ Sanctuary</button>
+        <button class="nav-button" data-tab="shop">✧ Upgrades</button>
+        <button class="nav-button" data-tab="collection">▤ Encyclopedia</button>
+      </nav>
+      <section id="tab-content" class="tab-content panel" aria-live="polite"></section>
+    </aside>
+
+    <footer>
+      <span>MERGE GEMS</span>
+      <span>Take your time. Let it sparkle.</span>
+      <button id="reset-button" type="button">Reset save</button>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="src/js/main.js"></script>
+</body>
+</html>
