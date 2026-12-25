@@ -1,0 +1,176 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { GEMS } from "../src/js/data/gems.js";
+import { ECONOMY, UPGRADES } from "../src/js/data/economy.js";
+import {
+  calculateIncome,
+  getNextGemId,
+  hasMergeablePair,
+  getUpgradeCost,
+  buyUpgrade,
+  inferUpgradeLevels,
+  normalizeSavedIncomeMultiplier
+} from "../src/js/core/economy.js";
+import { mergeAllPairs, simulateScenario, runSensitivitySweep } from "./economy-sim.mjs";
+
+const close = (actual, expected, epsilon = 1e-10) => {
+  assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} differs from ${expected}`);
+};
+
+function upgradeState(coins = 10_000_000) {
+  return {
+    coins,
+    capacity: ECONOMY.startingCapacity,
+    crateInterval: ECONOMY.baseCrateIntervalMs,
+    clickPower: ECONOMY.startingClickPower,
+    incomeMultiplier: ECONOMY.incomeMultiplierStart,
+    upgradeLevels: { speed: 0, tap: 0, income: 0, space: 0 }
+  };
+}
+
+test("every two-to-one merge preserves total passive income", () => {
+  for (const gem of GEMS) {
+    if (!gem.mergeInto) continue;
+    const merged = GEMS.find(candidate => candidate.id === gem.mergeInto);
+    close(2 * gem.coinsPerSecond, merged.coinsPerSecond);
+    close(
+      calculateIncome([{ type: gem.id }, { type: gem.id }]),
+      calculateIncome([{ type: merged.id }])
+    );
+    assert.equal(getNextGemId(gem.id, gem.id), merged.id);
+  }
+});
+
+test("bulk merging is deterministic and preserves income", () => {
+  const cells = Array.from({ length: 64 }, () => ({ type: "quartz" }));
+  const before = calculateIncome(cells);
+  const result = mergeAllPairs(cells);
+  assert.equal(result.merges, 63);
+  assert.deepEqual(result.cells, [{ type: "topaz" }]);
+  close(calculateIncome(result.cells), before);
+});
+
+test("crate placeholders are recognised as openable Quartz for full-board guidance", () => {
+  assert.equal(hasMergeablePair([{ type: "crate" }, { type: "crate" }]), true);
+  assert.equal(hasMergeablePair([{ type: "crate" }, { type: "quartz" }]), true);
+  assert.equal(hasMergeablePair([{ type: "ruby" }, { type: "ruby" }]), false);
+  assert.equal(hasMergeablePair([{ type: "quartz" }, { type: "amethyst" }]), false);
+});
+
+test("upgrade costs grow by tier and stop at their maximum levels", () => {
+  assert.deepEqual(
+    [0, 1, 2, 3].map(level => getUpgradeCost("income", level)),
+    [300, 600, 1200, 2400]
+  );
+  assert.equal(getUpgradeCost("income", UPGRADES.income.maxLevel), Infinity);
+  assert.equal(getUpgradeCost("space", 1), 20_000);
+  assert.equal(getUpgradeCost("space", 8), Infinity);
+  assert.equal(getUpgradeCost("speed", 8), Infinity);
+  assert.equal(getUpgradeCost("tap", 13), Infinity);
+});
+
+test("upgrade purchases apply their effect once and reject purchases after max level", () => {
+  const state = upgradeState();
+  for (let i = 0; i < UPGRADES.income.maxLevel; i++) {
+    assert.equal(buyUpgrade(state, "income").success, true);
+  }
+  close(state.incomeMultiplier, 1.2 ** UPGRADES.income.maxLevel);
+  const balanceAtCap = state.coins;
+  assert.deepEqual(buyUpgrade(state, "income"), { success: false, reason: "max-level" });
+  assert.equal(state.coins, balanceAtCap);
+
+  for (let i = 0; i < UPGRADES.speed.maxLevel; i++) assert.equal(buyUpgrade(state, "speed").success, true);
+  assert.equal(state.crateInterval, ECONOMY.minCrateIntervalMs);
+  assert.equal(buyUpgrade(state, "speed").success, false);
+
+  for (let i = 0; i < UPGRADES.tap.maxLevel; i++) assert.equal(buyUpgrade(state, "tap").success, true);
+  close(state.clickPower, ECONOMY.maxClickPower);
+  assert.equal(buyUpgrade(state, "tap").success, false);
+
+  for (let i = 0; i < UPGRADES.space.maxLevel; i++) assert.equal(buyUpgrade(state, "space").success, true);
+  assert.equal(state.capacity, ECONOMY.maxCapacity);
+  assert.equal(buyUpgrade(state, "space").success, false);
+});
+
+test("legacy saves retain already-earned income while marking the former unlimited tier maxed", () => {
+  const migrated = inferUpgradeLevels({
+    savedUpgradeLevels: null,
+    crateInterval: ECONOMY.minCrateIntervalMs,
+    clickPower: ECONOMY.maxClickPower,
+    incomeMultiplier: 1000,
+    capacity: ECONOMY.maxCapacity
+  });
+  assert.deepEqual(migrated, { speed: 8, tap: 13, income: 4, space: 8 });
+  // The new schema caps future purchases; loading must not erase a legacy player's
+  // previously earned multiplier (up to the old loader's 1000x ceiling).
+  assert.equal(normalizeSavedIncomeMultiplier(1000), 1000);
+  assert.equal(normalizeSavedIncomeMultiplier(1.5), 1.5);
+  assert.equal(normalizeSavedIncomeMultiplier(Infinity), 1);
+  assert.equal(normalizeSavedIncomeMultiplier(-5), 1);
+  assert.equal(normalizeSavedIncomeMultiplier(2000), 1000);
+});
+
+test("base progression reaches Sapphire then blocks at the eight-cell binary boundary", () => {
+  const result = simulateScenario({ hours: 3, activity: "continuous", name: "baseline" });
+  assert.equal(result.cratesSpawned, 255);
+  assert.equal(result.highestGem, "Sapphire");
+  assert.equal(result.capacity, 8);
+  assert.ok(result.blockedFullMinutes > 0);
+  assert.equal(result.nonFiniteDetected, false);
+});
+
+test("the configured upgrade path reaches Ruby without non-finite currency", () => {
+  const result = simulateScenario({
+    hours: 2,
+    activity: "continuous",
+    tapsPerMinute: 0,
+    purchaseOrder: ["speed", "income", "space"],
+    purchasesPerMinute: 6,
+    name: "no-tap optimizer"
+  });
+  assert.equal(result.highestGem, "Ruby");
+  assert.ok(result.firstDiscoveryMinutes.Ruby > 0 && result.firstDiscoveryMinutes.Ruby < 120);
+  assert.equal(result.capacity, 13);
+  assert.equal(result.multiplier, 2.074);
+  assert.equal(result.nonFiniteDetected, false);
+});
+
+test("a daily five-minute player can make progress through offline crate fills", () => {
+  const result = simulateScenario({
+    hours: 24 * 7,
+    activity: "session",
+    sessionMinutes: 5,
+    interactionMode: "manual",
+    actionsPerMinute: 12,
+    tapsPerMinute: 0,
+    name: "daily casual"
+  });
+  assert.equal(result.highestGem, "Topaz");
+  assert.ok(result.cratesSpawned > 80);
+  assert.ok(result.cratesOpened > 0);
+  assert.ok(result.boardActions > 0);
+  assert.equal(result.nonFiniteDetected, false);
+});
+
+test("manual player actions account for one-click crate opening and two-click merges", () => {
+  const result = simulateScenario({
+    hours: 2,
+    activity: "continuous",
+    interactionMode: "manual",
+    actionsPerMinute: 30,
+    tapsPerMinute: 0,
+    name: "manual click-through"
+  });
+  assert.ok(result.cratesOpened > 0);
+  assert.ok(result.merges > 0);
+  assert.ok(result.boardActions >= result.cratesOpened + result.merges * 2);
+  assert.equal(result.highestGem, "Sapphire");
+  assert.equal(result.nonFiniteDetected, false);
+});
+
+test("sensitivity sweep keeps board-expansion and Ruby pacing inside the target envelope", () => {
+  const candidates = runSensitivitySweep(2);
+  assert.equal(candidates.length, 9);
+  assert.ok(candidates.every(candidate => candidate.targetPass));
+  assert.ok(candidates.every(candidate => candidate.finite));
+});
