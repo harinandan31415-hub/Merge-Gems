@@ -1,9 +1,11 @@
 import {GEMS,STARTING_GEM} from "./data/gems.js";
+import {ECONOMY,UPGRADES} from "./data/economy.js";
+import {calculateIncome,buyUpgrade,inferUpgradeLevels,hasMergeablePair,normalizeSavedIncomeMultiplier} from "./core/economy.js";
 
 const KEY="merge-gems-save-v1";
-const SIZE=4;
-const BASE_INTERVAL=30000;
-const OFFLINE_CAP=8*60*60;
+const SIZE=ECONOMY.boardSize;
+const BASE_INTERVAL=ECONOMY.baseCrateIntervalMs;
+const OFFLINE_CAP=ECONOMY.offlineCapSeconds;
 const $=id=>document.getElementById(id);
 const byId=id=>GEMS.find(g=>g.id===id);
 const gem=id=>byId(id)||GEMS[0];
@@ -11,9 +13,11 @@ const finite=(value,fallback)=>Number.isFinite(Number(value))?Number(value):fall
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 
 const fresh=()=>({
-  coins:0,dust:0,cells:Array(SIZE*SIZE).fill(null),capacity:8,
-  crateProgress:0,crateInterval:BASE_INTERVAL,clickPower:.035,
-  incomeMultiplier:1,discovered:[],selected:null,tab:"sanctuary",
+  coins:0,dust:0,cells:Array(SIZE*SIZE).fill(null),capacity:ECONOMY.startingCapacity,
+  crateProgress:0,crateInterval:BASE_INTERVAL,clickPower:ECONOMY.startingClickPower,
+  incomeMultiplier:ECONOMY.incomeMultiplierStart,
+  upgradeLevels:{speed:0,tap:0,income:0,space:0},
+  discovered:[],selected:null,tab:"sanctuary",
   lastSeen:Date.now(),totalEarned:0
 });
 
@@ -41,17 +45,27 @@ function load(){
     for(const item of cells){
       if(item&&item.type!=="crate"&&!discovered.includes(item.type))discovered.push(item.type);
     }
-    const crateInterval=clamp(finite(saved.crateInterval,BASE_INTERVAL),9000,BASE_INTERVAL);
+    const crateInterval=clamp(finite(saved.crateInterval,BASE_INTERVAL),ECONOMY.minCrateIntervalMs,BASE_INTERVAL);
+    const capacity=Math.floor(clamp(finite(saved.capacity,ECONOMY.startingCapacity),ECONOMY.startingCapacity,ECONOMY.maxCapacity));
+    const clickPower=clamp(finite(saved.clickPower,ECONOMY.startingClickPower),ECONOMY.startingClickPower,ECONOMY.maxClickPower);
+    // Preserve already-earned legacy income; the new finite upgrade-level cap
+    // prevents further fixed-price purchases without silently nerfing old saves.
+    const incomeMultiplier=normalizeSavedIncomeMultiplier(saved.incomeMultiplier);
+    const upgradeLevels=inferUpgradeLevels({
+      savedUpgradeLevels:saved.upgradeLevels,
+      crateInterval,clickPower,incomeMultiplier,capacity
+    });
     return {
       ...fresh(),
       coins:Math.max(0,finite(saved.coins,0)),
       dust:Math.max(0,Math.floor(finite(saved.dust,0))),
       cells,
-      capacity:Math.floor(clamp(finite(saved.capacity,8),8,16)),
+      capacity,
       crateProgress:clamp(finite(saved.crateProgress,0),0,crateInterval),
       crateInterval,
-      clickPower:clamp(finite(saved.clickPower,.035),.035,.35),
-      incomeMultiplier:clamp(finite(saved.incomeMultiplier,1),.1,1000),
+      clickPower,
+      incomeMultiplier,
+      upgradeLevels,
       discovered,
       selected:null,
       tab:["sanctuary","shop","collection"].includes(saved.tab)?saved.tab:"sanctuary",
@@ -89,11 +103,7 @@ function emptyCell(){
 }
 
 function income(){
-  return state.cells.reduce((sum,item)=>{
-    if(!item||item.type==="crate")return sum;
-    const definition=byId(item.type);
-    return sum+(definition?definition.coinsPerSecond:0);
-  },0)*state.incomeMultiplier;
+  return calculateIncome(state.cells,state.incomeMultiplier);
 }
 
 function award(seconds){
@@ -193,9 +203,16 @@ function renderBoard(){
   $("occupied-count").textContent=state.cells.filter(Boolean).length;
   $("capacity").textContent=state.capacity;
   if(state.selected===null){
-    $("board-hint").textContent=boardFull()
-      ?"Board full — merge two matching gems to make room."
-      :"Open crates, then select two matching gems to create the next gem.";
+    if(boardFull()){
+      const canMerge=hasMergeablePair(state.cells.slice(0,state.capacity));
+      $("board-hint").textContent=canMerge
+        ?"Board full — open crates or merge a matching pair to make room."
+        :state.capacity>=ECONOMY.maxCapacity
+          ?"Collection complete for now. More gem tiers are needed to continue."
+          :"No merge is available. Expand the workbench in Upgrades to continue.";
+    }else{
+      $("board-hint").textContent="Open crates, then select two matching gems to create the next gem.";
+    }
   }else{
     const selected=state.cells[state.selected];
     $("board-hint").textContent="Select another "+gem(selected.type).name+" to merge.";
@@ -215,31 +232,30 @@ function renderGenerator(){
   $("crate-progress-fill").style.width=progress+"%";
   $("crate-art").style.opacity=.25+progress/100*.75;
   $("crate-button").disabled=full;
-  $("crate-label").textContent=full?"Board full — merge to continue":progress>=100?"Crate ready — tap to collect":"Tap to speed up";
+  const canMerge=hasMergeablePair(state.cells.slice(0,state.capacity));
+  const canExpand=state.capacity<ECONOMY.maxCapacity;
+  $("crate-label").textContent=full?(canMerge?"Board full — open or merge":canExpand?"Board full — expand the workbench":"Collection complete"):progress>=100?"Crate ready — tap to collect":"Tap to speed up";
   $("crate-timer").textContent=full?"Paused":progress>=100?"Ready!":left+"s";
-  $("crate-rate").textContent=full?"Make room on the board":progress>=100?"A crate is ready":"Next crate in "+left+"s";
+  $("crate-rate").textContent=full?(canMerge?"Open crates or merge gems":canExpand?"Buy a board expansion":"No further space available"):progress>=100?"A crate is ready":"Next crate in "+left+"s";
 }
 
 function renderTab(){
   document.querySelectorAll(".nav-button").forEach(button=>button.classList.toggle("active",button.dataset.tab===state.tab));
   const target=$("tab-content");
   if(state.tab==="shop"){
-    const upgrades=[
-      {id:"speed",name:"Quicker deliveries",desc:"Crates arrive 15% faster.",cost:60,run:()=>state.crateInterval=Math.max(9000,state.crateInterval*.85)},
-      {id:"tap",name:"Gentle nudge",desc:"Each tap adds more generator progress.",cost:45,run:()=>state.clickPower=Math.min(.35,state.clickPower+.025)},
-      {id:"income",name:"Crystal knowledge",desc:"All discovered gems earn 20% more coins.",cost:100,run:()=>state.incomeMultiplier*=1.2},
-      {id:"space",name:"Expand the workbench",desc:"Unlock one more board cell.",cost:125,run:()=>state.capacity=Math.min(16,state.capacity+1)}
-    ];
-    target.innerHTML='<h3>Sanctuary upgrades</h3><div class="upgrade-list">'+upgrades.map(upgrade=>
-      '<div class="upgrade"><div><strong>'+upgrade.name+'</strong><small>'+upgrade.desc+'</small></div><button class="buy-button" data-id="'+upgrade.id+'" '+(state.coins<upgrade.cost||(upgrade.id==="space"&&state.capacity===16)?"disabled":"")+'>'+upgrade.cost+' ◈</button></div>'
-    ).join("")+"</div>";
+    const upgrades=Object.values(UPGRADES);
+    target.innerHTML='<h3>Sanctuary upgrades</h3><div class="upgrade-list">'+upgrades.map(upgrade=>{
+      const level=state.upgradeLevels[upgrade.id]||0;
+      const maxed=level>=upgrade.maxLevel;
+      const cost=maxed?Infinity:Math.ceil(upgrade.baseCost*upgrade.growth**level);
+      const costLabel=maxed?"MAX":cost.toLocaleString()+" ◈";
+      const levelLabel="Level "+level+" / "+upgrade.maxLevel;
+      return '<div class="upgrade"><div><strong>'+upgrade.name+'</strong><small>'+levelLabel+' · '+upgrade.description+'</small></div><button class="buy-button" data-id="'+upgrade.id+'" '+(maxed||state.coins<cost?"disabled":"")+'>'+costLabel+'</button></div>';
+    }).join("")+"</div>";
     target.querySelectorAll("[data-id]").forEach(button=>button.addEventListener("click",()=>{
-      const upgrade=upgrades.find(entry=>entry.id===button.dataset.id);
-      if(!upgrade||state.coins<upgrade.cost)return;
-      if(upgrade.id==="space"&&state.capacity===16)return;
-      state.coins-=upgrade.cost;
-      upgrade.run();
-      toast(upgrade.name+" upgraded!");
+      const result=buyUpgrade(state,button.dataset.id);
+      if(!result.success)return;
+      toast(UPGRADES[button.dataset.id].name+" upgraded!");
       render();
       save();
     }));
