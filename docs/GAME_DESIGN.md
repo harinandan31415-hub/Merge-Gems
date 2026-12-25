@@ -33,6 +33,10 @@ This is an abstract game progression, not a claim that one mineral naturally tra
 - The generator starts at 30 seconds; taps add 3.5% progress.
 - Crate generation pauses whenever all unlocked board cells are occupied. It resumes when a merge or upgrade creates room.
 - Offline earnings are capped at 8 hours. Offline crate generation fills available board cells and stops when the board becomes full; no crates are stored in a reserve.
+- Every merge preserves total passive income: two gems at rate R become one gem at rate 2R. Merging frees one board cell but does not directly increase income.
+- Upgrade prices grow by level and each upgrade has a hard maximum: speed 180 × 1.65^level (8 levels), tap 120 × 1.55^level (13 levels), income 300 × 2^level (4 levels), and capacity 10,000 × 2^level (8 levels).
+- New saves cap the income multiplier at 1.2^4 = 2.0736. Existing saves retain their previously earned multiplier up to the old save loader's 1,000× ceiling; their former unlimited income upgrade is marked maxed.
+- The 16-cell limit is a current content ceiling. If all cells are occupied with no available pair, the game identifies the collection as complete for the current gem set rather than promising another board expansion.
 - The desktop interface uses a compact two-column layout. Narrow screens use a stacked layout.
 
 ## Scope
