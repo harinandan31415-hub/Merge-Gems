@@ -9,16 +9,18 @@
 - [x] Merge matching gems into a distinct next gem
 - [x] Passive coin income with crate-safe calculation
 - [x] Starter upgrades
+- [x] Balanced upgrade prices, growth, and maximum levels
 - [x] Encyclopedia shows discovered gems only
 - [x] Local save and capped offline progress
 - [x] Compact desktop dashboard and stacked narrow-screen layout
 - [x] Browser QA across desktop and mobile viewports
-- [ ] Economy tuning based on playtesting
+- [x] Deterministic economy simulator and automated balance sensitivity checks
+- [x] Automated economy, migration, and browser UI regression tests
 
 ## Milestone 2: Idle and collection depth
 - [ ] Mystery presents and geode crates
 - [ ] More gem families and reviewed facts
-- [ ] Upgrade tiers and costs
+- [ ] Additional upgrade branches and effects
 - [ ] Visual identity for each discovered gem
 - [ ] Save export/import
 
@@ -27,6 +29,7 @@
 - [ ] Optional daily puzzle boards
 - [ ] Special board cells
 - [ ] Gem resonance sets
+- [ ] Reclaim/recycle mechanic or additional gem tiers for the full-board endgame
 - [ ] Board themes and decorations
 
 ## Milestone 4: Presentation and release
