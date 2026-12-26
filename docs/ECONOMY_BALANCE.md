@@ -184,10 +184,10 @@ The December 26, 2026 CI report evaluated the current live economy as the contro
 | No-buy: 15 min, Mon/Wed/Fri | 195 min | 13 | Sapphire | 8 | 8,515,479.60 | 0 | Recoverable stall |
 | No-buy: 30 min, weekends | 240 min | 8 | Sapphire | 8 | 6,043,932.60 | 0 | Recoverable stall |
 | Buyer: 5 min daily | 150 min | 30 | Sapphire | 16 | 83,400,554.86 | 2,634,261 | Progressing |
-| Buyer: 15 min daily | 450 min | 30 | Ruby | 16 | 266,616,906.21 | 2,634,261 | Progressing |
-| Buyer: 30 min daily | 900 min | 30 | Ruby | 16 | 543,986,814.13 | 2,634,261 | Known content ceiling |
-| Buyer: 15 min, Mon/Wed/Fri | 195 min | 13 | Sapphire | 16 | 47,035,067.75 | 2,634,261 | Progressing |
-| Buyer: 30 min, weekends | 240 min | 8 | Emerald | 16 | 38,905,706.75 | 2,634,261 | Progressing |
+| Buyer: 15 min daily | 450 min | 30 | Ruby | 16 | 266,618,171.21 | 2,634,261 | Progressing |
+| Buyer: 30 min daily | 900 min | 30 | Ruby | 16 | 545,470,129.15 | 2,634,261 | Known content ceiling |
+| Buyer: 15 min, Mon/Wed/Fri | 195 min | 13 | Sapphire | 16 | 47,036,332.75 | 2,634,261 | Progressing |
+| Buyer: 30 min, weekends | 240 min | 8 | Emerald | 16 | 38,907,290.01 | 2,634,261 | Progressing |
 
 Every buyer profile reached all four upgrade caps during the 30-day run. Approximate first-all-upgrades-maxed times were 7.0 simulated days for the five-minute daily buyer, 4.0 days for the 15-minute daily buyer, 2.0 days for the 30-minute daily buyer, 9.0 days for the three-day buyer, and 12.0 days for the weekend buyer.
 
