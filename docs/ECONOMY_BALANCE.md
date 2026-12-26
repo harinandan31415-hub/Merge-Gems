@@ -97,6 +97,24 @@ The nine one-variable price candidates all remain inside the provisional target 
 
 This suggests that the chosen middle values are not fragile to small price changes in the tested range. It does not prove that all combinations or all player styles are balanced.
 
+## Multi-variable optimizer
+
+The one-variable sensitivity sweep is retained as a quick regression check. For interactions between settings, use the seeded multi-variable optimizer:
+
+```sh
+node tools/economy-optimize.mjs --count 24 --seed 20261226 --hours 2 --days 7
+```
+
+The optimizer always includes the current branch configuration as a baseline, then generates a reproducible Latin-hypercube sample across 12 bounded dimensions: base crate interval, starting generator tap strength, and the cost, growth, and effect parameters for speed and tap upgrades plus the cost and growth parameters for income and workbench upgrades. Price dimensions use logarithmic sampling; interval and effect dimensions use linear sampling. The default run evaluates 24 generated candidates plus the baseline. Use `--count 0` for a baseline-only diagnostic run.
+
+Every candidate is run through the same seven deterministic profiles: daily casual, daily buyer, continuous manual without purchases, continuous manual buyer, auto-handler buyer without taps, auto-handler buyer with 30 taps/minute, and a 300-taps/minute stress case. The two daily profiles run for seven days by default; continuous profiles run for two hours. `--hours` and `--days` adjust those shared horizons. No random events are currently used by the simulator; the seed controls candidate sampling so that comparisons can be reproduced exactly.
+
+The scoring report is deliberately inspectable. It reports a score out of 1,000 and individual pass/fail checks for the first-expansion and first-Ruby windows, daily and manual progression, recoverable board-lock duration, whether each upgrade actually produced its configured effect, finite currency, and high-input exploit guardrails. Every candidate includes per-profile results, the score deductions, the proposed economy configuration, and its parameter values.
+
+The best candidate is written to `tools/reports/economy-optimizer-best.json` (override with `--out path`). The generated report is ignored by Git so it remains a local review artifact. **Nothing is applied automatically:** copy an explicitly reviewed configuration into `src/js/data/economy.js` only as a separate deliberate balance change. The search is a constrained candidate-ranking tool, not a claim that its score captures every aspect of player experience.
+
+The optimizer intentionally keeps the known full-Ruby-era capacity ceiling visible as a content limit. It must not try to solve that issue merely by changing prices; that still requires a deliberate content or board-clearing design decision.
+
 ## Save compatibility
 
 The old save loader already capped the persisted income multiplier at 1,000×. Migration preserves the value existing players had earned up to that previous ceiling, infers their existing upgrade levels, and marks the old unlimited income-upgrade tier as maxed. This avoids silently removing a legacy player's income while preventing further fixed-price purchases. New saves use the finite 2.0736× cap.

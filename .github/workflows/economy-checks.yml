@@ -1,0 +1,59 @@
+name: Economy and browser regression
+
+on:
+  push:
+    branches: [v1-next]
+  pull_request:
+    branches: [v1-next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out v1-next
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Chrome for browser QA
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+
+      - name: Run economy and optimizer unit tests
+        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs
+
+      - name: Reproduce baseline and sensitivity targets
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { runBaselineSuite, runSensitivitySweep } from "./tools/economy-sim.mjs";
+
+          const baseline = runBaselineSuite(8);
+          const buyer = baseline.find((item) => item.name === "Continuous auto-handler buyer, no taps");
+          const firstSpace = buyer.purchaseEvents.find((event) => event.upgrade === "space")?.minute ?? null;
+          const firstRuby = buyer.firstDiscoveryMinutes.Ruby ?? null;
+          assert.ok(firstSpace >= 20 && firstSpace <= 60, "first expansion must remain within 20–60 minutes");
+          assert.ok(firstRuby >= 60 && firstRuby <= 120, "first Ruby must remain within 60–120 minutes");
+          assert.equal(buyer.nonFiniteDetected, false);
+
+          const sweep = runSensitivitySweep(2);
+          assert.equal(sweep.length, 9);
+          assert.ok(sweep.every((candidate) => candidate.targetPass && candidate.finite));
+          console.log("Baseline reproduced: first expansion " + firstSpace + "m; Ruby " + firstRuby + "m.");
+          console.log("Sensitivity sweep reproduced: " + sweep.length + "/" + sweep.length + " candidates passed.");
+          NODE
+
+      - name: Run Chromium browser regression
+        run: CHROME_BIN="$(command -v google-chrome)" node tools/browser-qa.mjs
+
+      - name: Run seeded multi-variable optimizer smoke test
+        run: node tools/economy-optimize.mjs --count 8 --seed 20261226 --hours 2 --days 7 --out "$RUNNER_TEMP/merge-gems-economy-candidates.json"

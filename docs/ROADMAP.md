@@ -15,6 +15,7 @@
 - [x] Compact desktop dashboard and stacked narrow-screen layout
 - [x] Browser QA across desktop and mobile viewports
 - [x] Deterministic economy simulator and automated balance sensitivity checks
+- [x] Seeded multi-variable economy optimizer with cross-profile scoring and review-only candidate reports
 - [x] Automated economy, migration, and browser UI regression tests
 
 ## Milestone 2: Idle and collection depth

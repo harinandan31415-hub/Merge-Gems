@@ -37,6 +37,9 @@ node tools/economy-sim.mjs --hours 8
 # Check whether nearby upgrade prices change the pacing materially
 node tools/economy-sim.mjs --sweep --hours 2
 
+# Search combinations of economy settings and save the best review candidate
+node tools/economy-optimize.mjs --count 24 --seed 20261226 --hours 2 --days 7
+
 # Run economy and save-migration regression tests
 node --test tools/economy-sim.test.mjs
 

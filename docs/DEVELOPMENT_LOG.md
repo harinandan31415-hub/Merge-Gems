@@ -1,5 +1,14 @@
 # Merge Gems — Development Log
 
+## 2026-12-26 — Multi-variable economy search
+
+- Added a seeded Latin-hypercube candidate generator covering 12 bounded economy dimensions, with the current live configuration always included as the baseline.
+- Added cross-profile evaluation for daily casual, daily buyer, continuous manual, continuous manual buyer, no-tap auto-handler buyer, tap-assisted auto-handler buyer, and a high-input stress profile. Candidates are compared with identical deterministic horizons and player policies.
+- Added transparent candidate scoring and explicit checks for target progression windows, daily/manual progression, recoverable board-lock duration, actual upgrade effects, finite currency, and stress-case guardrails.
+- The optimizer writes a complete ranked JSON report with the best proposed configuration for deliberate review. It does not edit or apply changes to the browser game's shared economy configuration.
+- Extended simulator output with first blocked-board time and longest uninterrupted blocked-board streak so the optimizer can distinguish brief full-board states from sustained stalls.
+- Added a branch-scoped GitHub Actions regression workflow to reproduce economy tests, the baseline and nine-candidate sensitivity checks, the Chromium QA harness, and a smaller optimizer run on `v1-next`.
+
 ## 2026-12-25 — Initial project scaffold
 - Verified the public repository and main branch.
 - Created the v1-next development branch.

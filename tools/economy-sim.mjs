@@ -81,6 +81,9 @@ function createScenarioState(rules) {
     maxOccupancy: 0,
     boardFullSeconds: 0,
     blockedFullSeconds: 0,
+    blockedFullStreakSeconds: 0,
+    maxBlockedFullStreakSeconds: 0,
+    firstBlockedFullSecond: null,
     milestones: {},
     checkpoints: [],
     nonFiniteDetected: false,
@@ -316,7 +319,16 @@ export function simulateScenario({
 
     if (isFull(state)) {
       state.boardFullSeconds++;
-      if (!hasMergeablePair(state)) state.blockedFullSeconds++;
+      if (!hasMergeablePair(state)) {
+        state.blockedFullSeconds++;
+        state.blockedFullStreakSeconds++;
+        state.maxBlockedFullStreakSeconds = Math.max(state.maxBlockedFullStreakSeconds, state.blockedFullStreakSeconds);
+        if (state.firstBlockedFullSecond === null) state.firstBlockedFullSecond = second;
+      } else {
+        state.blockedFullStreakSeconds = 0;
+      }
+    } else {
+      state.blockedFullStreakSeconds = 0;
     }
     state.maxOccupancy = Math.max(state.maxOccupancy, state.cells.length);
 
@@ -362,6 +374,8 @@ export function simulateScenario({
     maxOccupancy: state.maxOccupancy,
     boardFullMinutes: round(state.boardFullSeconds / 60, 2),
     blockedFullMinutes: round(state.blockedFullSeconds / 60, 2),
+    firstBlockedFullMinute: state.firstBlockedFullSecond === null ? null : round(state.firstBlockedFullSecond / 60, 2),
+    maxBlockedFullStreakMinutes: round(state.maxBlockedFullStreakSeconds / 60, 2),
     incomePerSecond: round(boardIncome(state.cells, state.incomeMultiplier), 3),
     coins: Number.isFinite(state.coins) ? round(state.coins) : String(state.coins),
     totalEarned: Number.isFinite(state.totalEarned) ? round(state.totalEarned) : String(state.totalEarned),

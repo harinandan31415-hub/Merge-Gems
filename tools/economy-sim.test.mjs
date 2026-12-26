@@ -116,6 +116,8 @@ test("base progression reaches Sapphire then blocks at the eight-cell binary bou
   assert.equal(result.highestGem, "Sapphire");
   assert.equal(result.capacity, 8);
   assert.ok(result.blockedFullMinutes > 0);
+  assert.ok(result.firstBlockedFullMinute > 0);
+  assert.ok(result.maxBlockedFullStreakMinutes > 0);
   assert.equal(result.nonFiniteDetected, false);
 });
 
