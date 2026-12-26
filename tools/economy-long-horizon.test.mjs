@@ -88,8 +88,9 @@ test("progression diagnostics distinguish stalled boards, content ceiling, and m
   const scenarios = report.candidates[0].scenarios;
   assert.equal(scenarios.dailyCasual.progressionStatus, "recoverable-board-stall");
   assert.equal(scenarios.autoBuyer.progressionStatus, "known-content-ceiling");
-  assert.ok(scenarios.autoBuyer.upgradeProgression.allUpgradesMaxed);
-  assert.ok(scenarios.autoBuyer.upgradeProgression.firstAllUpgradesMaxedMinute > 0);
+  assert.equal(scenarios.autoTapBuyer.progressionStatus, "known-content-ceiling");
+  assert.ok(scenarios.autoTapBuyer.upgradeProgression.allUpgradesMaxed);
+  assert.ok(scenarios.autoTapBuyer.upgradeProgression.firstAllUpgradesMaxedMinute > 0);
   assert.ok(scenarios.dailyCasual.discoveryTimeline.every((event,index) =>
     index === 0 ? event.gapFromPreviousMinutes === null : event.gapFromPreviousMinutes >= 0
   ));
