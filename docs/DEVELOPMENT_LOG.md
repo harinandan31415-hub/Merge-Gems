@@ -1,5 +1,13 @@
 # Merge Gems — Development Log
 
+## 2026-12-26 — Activity-sensitive progression matrix
+
+- Added weekday-aware schedules for five- and 15-/30-minute daily play, three 15-minute sessions per week, and weekend-only sessions.
+- Simulator telemetry now separates active minutes, session counts, offline-processed hours, and time excluded by the eight-hour offline cap.
+- Added exact last-interaction, last-board-progress, last-meaningful-progress, last-upgrade-purchase, and all-upgrades-maxed timestamps.
+- Long-horizon reports now classify unattended waiting, recoverable board stalls, the known content ceiling, prolonged progression stalls, and upgrade exhaustion separately.
+- Added time gaps between gem discoveries and tests for weekly attendance, offline caps, and progression-status classification. No live economy values changed.
+
 ## 2026-12-26 — Multi-horizon economy diagnostics
 
 - Extended simulator checkpoints from the existing five-minute-to-eight-hour schedule through 24 hours, 3 days, 7 days, 14 days, and 30 days. Each snapshot now captures currency flow, peak balance, upgrade levels and next costs, first discoveries, occupancy pressure, and board-lock timing.

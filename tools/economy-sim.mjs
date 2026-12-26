@@ -90,7 +90,16 @@ function createScenarioState(rules) {
     checkpoints: [],
     nonFiniteDetected: false,
     incomeMultiplierCapReached: false,
-    purchaseEvents: []
+    purchaseEvents: [],
+    sessionCount: 0,
+    activeSeconds: 0,
+    offlineProcessedSeconds: 0,
+    offlineCappedSeconds: 0,
+    lastInteractionSecond: null,
+    lastBoardProgressSecond: null,
+    lastProgressSecond: null,
+    lastUpgradePurchaseSecond: null,
+    firstAllUpgradesMaxedSecond: null
   };
 }
 
@@ -114,10 +123,20 @@ function openAndMerge(state) {
   if (opened && !state.milestones[STARTING_GEM]) {
     state.milestones[STARTING_GEM] = state.timeSeconds;
   }
+  if (opened) {
+    state.lastInteractionSecond = state.timeSeconds;
+    state.lastBoardProgressSecond = state.timeSeconds;
+    state.lastProgressSecond = state.timeSeconds;
+  }
   const result = mergeAllPairs(state.cells);
   state.cells = result.cells;
   state.merges += result.merges;
   state.dust += result.merges;
+  if (result.merges > 0) {
+    state.lastInteractionSecond = state.timeSeconds;
+    state.lastBoardProgressSecond = state.timeSeconds;
+    state.lastProgressSecond = state.timeSeconds;
+  }
   for (const cell of state.cells) {
     const index = GEM_INDEX.get(cell.type);
     if (index === undefined) continue;
@@ -137,6 +156,8 @@ function performBoardAction(state) {
     state.cratesOpened++;
     state.selectedGem = null;
     if (!state.milestones[STARTING_GEM]) state.milestones[STARTING_GEM] = state.timeSeconds;
+    state.lastBoardProgressSecond = state.timeSeconds;
+    state.lastProgressSecond = state.timeSeconds;
     return "open";
   }
 
@@ -164,6 +185,8 @@ function performBoardAction(state) {
       const id = GEMS[level].id;
       if (!state.milestones[id]) state.milestones[id] = state.timeSeconds;
     }
+    state.lastBoardProgressSecond = state.timeSeconds;
+    state.lastProgressSecond = state.timeSeconds;
     return "merge";
   }
   state.selectedGem = null;
@@ -189,6 +212,14 @@ function purchaseUpgrade(state, rules, id) {
   if (!result.success) return false;
   state.totalSpent += result.cost;
   state.upgradePurchases[id]++;
+  state.lastInteractionSecond = state.timeSeconds;
+  state.lastUpgradePurchaseSecond = state.timeSeconds;
+  state.lastProgressSecond = state.timeSeconds;
+  const allUpgradesMaxed = Object.entries(rules.upgrades)
+    .every(([upgradeId, upgrade]) => (state.upgradeLevels[upgradeId] ?? 0) >= upgrade.maxLevel);
+  if (allUpgradesMaxed && state.firstAllUpgradesMaxedSecond === null) {
+    state.firstAllUpgradesMaxedSecond = state.timeSeconds;
+  }
   const after = {
     crateInterval: state.crateInterval,
     clickPower: state.clickPower,
@@ -213,9 +244,15 @@ function purchaseUpgrade(state, rules, id) {
 function getActivity(scenario, second) {
   if (scenario.activity === "continuous") return true;
   if (scenario.activity === "idle") return false;
-  const day = 24 * 60 * 60;
-  const sessionLength = scenario.sessionMinutes * 60;
-  return ((second - 1) % day) < sessionLength;
+  const secondsPerDay = 24 * 60 * 60;
+  const dayIndex = Math.floor((second - 1) / secondsPerDay);
+  const weekday = dayIndex % 7;
+  const sessionDays = scenario.sessionDays ?? [0, 1, 2, 3, 4, 5, 6];
+  if (!sessionDays.includes(weekday)) return false;
+  const secondOfDay = (second - 1) % secondsPerDay;
+  const sessionStartSecond = (scenario.sessionStartHour ?? 0) * 60 * 60;
+  const sessionEndSecond = sessionStartSecond + scenario.sessionMinutes * 60;
+  return secondOfDay >= sessionStartSecond && secondOfDay < sessionEndSecond;
 }
 
 function shouldTap(scenario, state, second) {
@@ -299,6 +336,13 @@ function recordCheckpoint(state, minute, rules) {
     upgradeLevels: { ...state.upgradeLevels },
     upgradePurchases: { ...state.upgradePurchases },
     nextUpgradeCosts,
+    activeMinutes: round(state.activeSeconds / 60, 2),
+    sessionCount: state.sessionCount,
+    offlineProcessedHours: round(state.offlineProcessedSeconds / 3600, 3),
+    offlineCappedHours: round(state.offlineCappedSeconds / 3600, 3),
+    lastProgressMinute: state.lastProgressSecond === null ? null : round(state.lastProgressSecond / 60, 2),
+    firstAllUpgradesMaxedMinute: state.firstAllUpgradesMaxedSecond === null ? null : round(state.firstAllUpgradesMaxedSecond / 60, 2),
+    nextUpgradeCosts,
     firstDiscoveryMinutes,
     discoveryTimeline,
     gemCounts
@@ -310,6 +354,8 @@ export function simulateScenario({
   hours = 8,
   activity = "continuous",
   sessionMinutes = 5,
+  sessionDays = [0, 1, 2, 3, 4, 5, 6],
+  sessionStartHour = 0,
   tapsPerMinute = 0,
   interactionMode = "auto",
   actionsPerMinute = 0,
@@ -317,6 +363,22 @@ export function simulateScenario({
   purchasesPerMinute = 1,
   name = "scenario"
 } = {}) {
+  if (!["continuous", "idle", "session"].includes(activity)) {
+    throw new RangeError("Activity must be continuous, idle, or session.");
+  }
+  if (activity === "session" && (!(sessionMinutes > 0) || !Number.isFinite(sessionMinutes) || sessionMinutes > 24 * 60)) {
+    throw new RangeError("Session minutes must be a positive finite value no greater than 1440.");
+  }
+  if (activity === "session" && (!Array.isArray(sessionDays) || sessionDays.length < 1
+    || sessionDays.some(day => !Number.isInteger(day) || day < 0 || day > 6)
+    || new Set(sessionDays).size !== sessionDays.length)) {
+    throw new RangeError("Session days must contain unique weekday indices from 0 to 6.");
+  }
+  if (!Number.isInteger(sessionStartHour) || sessionStartHour < 0 || sessionStartHour > 23
+    || (activity === "session" && sessionStartHour * 60 + sessionMinutes > 24 * 60)) {
+    throw new RangeError("Session start hour must fit the selected session within a day.");
+  }
+
   const state = createScenarioState(rules);
   const duration = Math.max(1, Math.floor(hours * 60 * 60));
   const checkpointSeconds = new Map(CHECKPOINT_MINUTES.map(minute => [minute * 60, minute]));
@@ -327,8 +389,9 @@ export function simulateScenario({
 
   for (let second = 1; second <= duration; second++) {
     state.timeSeconds = second;
-    const active = getActivity({ activity, sessionMinutes }, second);
+    const active = getActivity({ activity, sessionMinutes, sessionDays, sessionStartHour }, second);
     if (active && !previousActive) {
+      state.sessionCount++;
       offlineBudget = 0;
       if (interactionMode === "auto") openAndMerge(state);
       else state.selectedGem = null;
@@ -336,6 +399,9 @@ export function simulateScenario({
 
     // Offline earnings and crate progress both stop after the configured cap.
     const offlineCanProcess = active || offlineBudget < rules.offlineCapSeconds;
+    if (active) state.activeSeconds++;
+    else if (offlineCanProcess) state.offlineProcessedSeconds++;
+    else state.offlineCappedSeconds++;
     if (offlineCanProcess) {
       const earned = boardIncome(state.cells, state.incomeMultiplier);
       state.coins += earned;
@@ -362,7 +428,10 @@ export function simulateScenario({
         state.actionFraction -= actions;
         for (let action = 0; action < actions; action++) {
           const result = performBoardAction(state);
-          if (result !== "none") state.boardActions++;
+          if (result !== "none") {
+            state.boardActions++;
+            state.lastInteractionSecond = second;
+          }
         }
       }
       buyAccordingToPolicy(state, rules, { purchaseOrder, purchasesPerMinute });
@@ -420,6 +489,20 @@ export function simulateScenario({
     hours,
     activity,
     sessionMinutes: activity === "session" ? sessionMinutes : null,
+    sessionDays: activity === "session" ? [...sessionDays] : null,
+    sessionStartHour: activity === "session" ? sessionStartHour : null,
+    sessionCount: state.sessionCount,
+    activeMinutes: round(state.activeSeconds / 60, 2),
+    offlineProcessedHours: round(state.offlineProcessedSeconds / 3600, 3),
+    offlineCappedHours: round(state.offlineCappedSeconds / 3600, 3),
+    lastInteractionMinute: state.lastInteractionSecond === null ? null : round(state.lastInteractionSecond / 60, 2),
+    lastBoardProgressMinute: state.lastBoardProgressSecond === null ? null : round(state.lastBoardProgressSecond / 60, 2),
+    lastProgressMinute: state.lastProgressSecond === null ? null : round(state.lastProgressSecond / 60, 2),
+    minutesSinceLastProgress: state.lastProgressSecond === null ? null : round((state.timeSeconds - state.lastProgressSecond) / 60, 2),
+    lastUpgradePurchaseMinute: state.lastUpgradePurchaseSecond === null ? null : round(state.lastUpgradePurchaseSecond / 60, 2),
+    firstAllUpgradesMaxedMinute: state.firstAllUpgradesMaxedSecond === null ? null : round(state.firstAllUpgradesMaxedSecond / 60, 2),
+    allUpgradesMaxed: Object.entries(rules.upgrades)
+      .every(([id, upgrade]) => (state.upgradeLevels[id] ?? 0) >= upgrade.maxLevel),
     tapsPerMinute,
     interactionMode,
     actionsPerMinute: interactionMode === "manual" ? actionsPerMinute : null,

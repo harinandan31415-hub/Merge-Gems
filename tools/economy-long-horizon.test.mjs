@@ -66,3 +66,31 @@ test("long-horizon duration is validated before running simulations", () => {
   assert.throws(() => createLongHorizonReport({ days: 0 }), /1 to 60/);
   assert.throws(() => createLongHorizonReport({ days: 61 }), /1 to 60/);
 });
+
+
+test("activity matrix separates daily durations, weekday attendance, and unattended waiting", () => {
+  const report = createLongHorizonReport({ days: 14, candidateCount: 0 });
+  const scenarios = report.candidates[0].scenarios;
+  assert.equal(scenarios.dailyCasual.activitySummary.sessionCount, 14);
+  assert.equal(scenarios.dailyCasual.activitySummary.activeMinutes, 70);
+  assert.equal(scenarios.dailyCasual15.activitySummary.activeMinutes, 210);
+  assert.equal(scenarios.dailyCasual30.activitySummary.activeMinutes, 420);
+  assert.equal(scenarios.threeDayCasual.activitySummary.sessionCount, 6);
+  assert.equal(scenarios.threeDayCasual.activitySummary.activeMinutes, 90);
+  assert.equal(scenarios.weekendCasual.activitySummary.sessionCount, 4);
+  assert.equal(scenarios.weekendCasual.activitySummary.activeMinutes, 120);
+  assert.equal(scenarios.handsOff.progressionStatus, "awaiting-player-interaction");
+  assert.ok(scenarios.dailyCasual.activitySummary.offlineCappedHours > 0);
+});
+
+test("progression diagnostics distinguish stalled boards, content ceiling, and maxed upgrades", () => {
+  const report = createLongHorizonReport({ days: 30, candidateCount: 0 });
+  const scenarios = report.candidates[0].scenarios;
+  assert.equal(scenarios.dailyCasual.progressionStatus, "recoverable-board-stall");
+  assert.equal(scenarios.autoBuyer.progressionStatus, "known-content-ceiling");
+  assert.ok(scenarios.autoBuyer.upgradeProgression.allUpgradesMaxed);
+  assert.ok(scenarios.autoBuyer.upgradeProgression.firstAllUpgradesMaxedMinute > 0);
+  assert.ok(scenarios.dailyCasual.discoveryTimeline.every((event,index) =>
+    index === 0 ? event.gapFromPreviousMinutes === null : event.gapFromPreviousMinutes >= 0
+  ));
+});

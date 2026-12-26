@@ -228,3 +228,56 @@ test("purchase and discovery timelines retain exact deterministic simulation sec
     assert.equal(result.firstDiscoverySeconds[event.gem], event.timeSeconds);
   }
 });
+
+
+test("weekday activity schedules count sessions and active time exactly", () => {
+  const daily = simulateScenario({
+    hours: 24 * 7,
+    activity: "session",
+    sessionMinutes: 5,
+    interactionMode: "manual",
+    actionsPerMinute: 12,
+    sessionDays: [0, 1, 2, 3, 4, 5, 6]
+  });
+  assert.equal(daily.sessionCount, 7);
+  assert.equal(daily.activeMinutes, 35);
+  assert.ok(daily.offlineProcessedHours > 0);
+  assert.ok(daily.offlineCappedHours > 0);
+
+  const selectedWeekdays = simulateScenario({
+    hours: 24 * 14,
+    activity: "session",
+    sessionMinutes: 15,
+    interactionMode: "manual",
+    actionsPerMinute: 12,
+    sessionDays: [0, 2, 4]
+  });
+  assert.equal(selectedWeekdays.sessionCount, 6);
+  assert.equal(selectedWeekdays.activeMinutes, 90);
+  assert.equal(selectedWeekdays.sessionDays.join(","), "0,2,4");
+  assert.ok(selectedWeekdays.offlineProcessedHours > 0);
+  assert.ok(selectedWeekdays.offlineCappedHours > 0);
+});
+
+test("session schedules reject invalid weekdays and sessions crossing midnight", () => {
+  assert.throws(() => simulateScenario({ hours: 24, activity: "session", sessionDays: [0, 0] }), /unique weekday indices/);
+  assert.throws(() => simulateScenario({ hours: 24, activity: "session", sessionDays: [7] }), /weekday indices/);
+  assert.throws(() => simulateScenario({ hours: 24, activity: "session", sessionStartHour: 23, sessionMinutes: 120 }), /fit the selected session/);
+});
+
+test("unattended time is distinguished from manual player progress", () => {
+  const idle = simulateScenario({ hours: 24, activity: "idle", interactionMode: "manual" });
+  assert.equal(idle.sessionCount, 0);
+  assert.equal(idle.activeMinutes, 0);
+  assert.equal(idle.cratesOpened, 0);
+  assert.equal(idle.lastProgressMinute, null);
+
+  const active = simulateScenario({
+    hours: 2, activity: "continuous", interactionMode: "manual", actionsPerMinute: 30
+  });
+  assert.equal(active.sessionCount, 1);
+  assert.ok(active.activeMinutes > 0);
+  assert.ok(active.lastInteractionMinute > 0);
+  assert.ok(active.lastBoardProgressMinute > 0);
+  assert.ok(active.lastProgressMinute > 0);
+});

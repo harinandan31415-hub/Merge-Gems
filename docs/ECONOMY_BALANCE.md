@@ -153,3 +153,14 @@ The long-horizon runner executes each candidate/profile once and records cumulat
 The JSON report includes exact purchase simulation seconds, purchase costs and levels, before/after upgrade effects, cumulative coins earned and spent, current and peak balances, upgrade levels and next costs at each horizon, first-discovery timestamps, gem counts, board occupancy/capacity pressure, blocked-board timing and streaks, and final progression state. The board-lock diagnostic distinguishes a recoverable stall below maximum capacity from the known maximum-capacity no-pair content ceiling. The existing 4,000,000 coins per simulated hour stress guardrail is only applied to the explicit stress profile; normal profiles are reported rather than judged against an invented economy target.
 
 The long-horizon report is a diagnostic comparison, not a second optimizer score. Its candidate selection is deterministic, the live economy is always included, and repeated runs with the same optimizer report and options produce the same JSON. The CI workflow runs this evaluation for the baseline and the top two passing candidates, then uploads the full JSON report as a separate artifact.
+
+
+## Activity-sensitive progression diagnostics
+
+The long-horizon evaluator compares 5-, 15-, and 30-minute daily sessions, three 15-minute sessions per week (Monday/Wednesday/Friday), and 30-minute weekend sessions (Saturday/Sunday), alongside buyers, continuous manual profiles, and auto-handler upper bounds. Weekday schedules repeat every seven simulated days, beginning with weekday index 0. They are deterministic comparison profiles, not assumptions about real player populations.
+
+Each profile reports session count, active minutes, offline-processed hours, and time excluded by the eight-hour offline cap. The session schedule supports selected weekdays and an optional start hour. Duplicate or invalid weekday indices and sessions extending past midnight are rejected.
+
+Progress diagnostics distinguish `awaiting-player-interaction`, `recoverable-board-stall`, `known-content-ceiling`, `progression-stalled`, `upgrades-exhausted`, and `progressing`. They also report the last meaningful progression time, the first time all upgrades were maxed, and elapsed time between discoveries. Opening crates and merging gems count as board progress; selecting a gem is interaction but not completed progression. Passive coin accrual alone is not considered gem progression.
+
+These are diagnostic classifications only. They do not change upgrade costs, award automatic expansions, or reinterpret the known Ruby-era content ceiling as an economy-price failure.

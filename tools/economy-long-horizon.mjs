@@ -36,6 +36,48 @@ export const LONG_HORIZON_PROFILES = Object.freeze([
     tapsPerMinute: 0
   },
   {
+    key: "dailyCasual15",
+    name: "Daily casual plus — 15 minutes/day, 12 manual board actions/min",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 15,
+    interactionMode: "manual",
+    actionsPerMinute: 12,
+    tapsPerMinute: 0
+  },
+  {
+    key: "dailyCasual30",
+    name: "Daily extended casual — 30 minutes/day, 12 manual board actions/min",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 30,
+    interactionMode: "manual",
+    actionsPerMinute: 12,
+    tapsPerMinute: 0
+  },
+  {
+    key: "threeDayCasual",
+    name: "Three-day casual — 15 minutes on Monday, Wednesday, Friday",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 15,
+    sessionDays: [0, 2, 4],
+    interactionMode: "manual",
+    actionsPerMinute: 12,
+    tapsPerMinute: 0
+  },
+  {
+    key: "weekendCasual",
+    name: "Weekend casual — 30 minutes on Saturday and Sunday",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 30,
+    sessionDays: [5, 6],
+    interactionMode: "manual",
+    actionsPerMinute: 12,
+    tapsPerMinute: 0
+  },
+  {
     key: "dailyBuyer",
     name: "Daily buyer — 5 minutes/day, 18 manual board actions/min",
     duration: "days",
@@ -143,8 +185,21 @@ export function selectLongHorizonCandidates(optimizerReport = null, candidateCou
   return selected;
 }
 
+function classifyProgressionStatus(result, boardLock, inactivityThresholdMinutes = 12 * 60) {
+  if (result.cratesOpened === 0 && result.boardActions === 0 && result.purchaseEvents.length === 0) {
+    return "awaiting-player-interaction";
+  }
+  if (boardLock.status === "recoverable-stall") return "recoverable-board-stall";
+  if (boardLock.status === "known-content-ceiling") return "known-content-ceiling";
+  if (result.minutesSinceLastProgress !== null && result.minutesSinceLastProgress >= inactivityThresholdMinutes) {
+    return result.allUpgradesMaxed ? "upgrades-exhausted" : "progression-stalled";
+  }
+  return "progressing";
+}
+
 function summarizeScenario(result, profile, rules, hours) {
   const boardLock = classifyBoardLock(result, { maxCapacity: rules.maxCapacity });
+  const progressionStatus = classifyProgressionStatus(result, boardLock);
   const earningsPerHour = result.totalEarned / hours;
   const diagnostics = [];
   if (result.nonFiniteDetected) {
@@ -165,6 +220,23 @@ function summarizeScenario(result, profile, rules, hours) {
       message: "The board reached the known maximum-capacity no-pair content ceiling; this is not classified as an economy-price failure."
     });
   }
+  if (progressionStatus === "progression-stalled" || progressionStatus === "upgrades-exhausted") {
+    diagnostics.push({
+      type: progressionStatus,
+      severity: "warning",
+      minutesSinceLastProgress: result.minutesSinceLastProgress,
+      message: progressionStatus === "upgrades-exhausted"
+        ? "All upgrades are maxed and meaningful progression has been inactive for at least 12 hours."
+        : "Meaningful progression has been inactive for at least 12 hours without a classified board-lock explanation."
+    });
+  }
+  if (progressionStatus === "awaiting-player-interaction") {
+    diagnostics.push({
+      type: "awaiting-player-interaction",
+      severity: "info",
+      message: "Unattended crate generation has not produced player progression."
+    });
+  }
   if (profile.key === "stress" && earningsPerHour > OPTIMIZER_TARGETS.maximumStressEarningsPerHour) {
     diagnostics.push({
       type: "stress-currency-guardrail",
@@ -175,6 +247,13 @@ function summarizeScenario(result, profile, rules, hours) {
     });
   }
 
+  const discoveryGaps = result.discoveryTimeline.map((event, index, timeline) => ({
+    ...event,
+    previousGem: index > 0 ? timeline[index - 1].gem : null,
+    gapFromPreviousMinutes: index > 0
+      ? Number(((event.timeSeconds - timeline[index - 1].timeSeconds) / 60).toFixed(2))
+      : null
+  }));
   const horizonSnapshots = result.checkpoints
     .filter(checkpoint => checkpoint.minute >= 480)
     .map(checkpoint => ({
@@ -189,13 +268,32 @@ function summarizeScenario(result, profile, rules, hours) {
       activity: profile.activity,
       interactionMode: profile.interactionMode,
       sessionMinutes: profile.sessionMinutes ?? null,
+      sessionDays: profile.activity === "session" ? (profile.sessionDays ?? [0, 1, 2, 3, 4, 5, 6]) : null,
+      sessionStartHour: profile.activity === "session" ? (profile.sessionStartHour ?? 0) : null,
       actionsPerMinute: profile.actionsPerMinute ?? null,
       tapsPerMinute: profile.tapsPerMinute ?? 0,
       purchaseOrder: profile.purchaseOrder ?? []
     },
     simulatedHours: hours,
     horizonSnapshots,
-    discoveryTimeline: result.discoveryTimeline,
+    progressionStatus,
+    activitySummary: {
+      sessionCount: result.sessionCount,
+      activeMinutes: result.activeMinutes,
+      offlineProcessedHours: result.offlineProcessedHours,
+      offlineCappedHours: result.offlineCappedHours,
+      lastInteractionMinute: result.lastInteractionMinute,
+      lastBoardProgressMinute: result.lastBoardProgressMinute,
+      lastProgressMinute: result.lastProgressMinute,
+      minutesSinceLastProgress: result.minutesSinceLastProgress
+    },
+    upgradeProgression: {
+      firstAllUpgradesMaxedMinute: result.firstAllUpgradesMaxedMinute,
+      allUpgradesMaxed: result.allUpgradesMaxed,
+      finalLevels: result.upgradeLevels,
+      lastPurchaseMinute: result.lastUpgradePurchaseMinute
+    },
+    discoveryTimeline: discoveryGaps,
     firstDiscoveryMinutes: result.firstDiscoveryMinutes,
     firstDiscoverySeconds: result.firstDiscoverySeconds,
     purchaseEvents: result.purchaseEvents,
@@ -299,11 +397,12 @@ export function formatLongHorizonReport(report) {
   const lines = [
     "# Merge Gems long-horizon economy evaluation",
     "",
-    "Daily profiles run for " + report.evaluation.days + " days. Continuous interaction profiles run for 24 hours; the high-input stress profile runs for 8 hours.",
+    "Daily and weekly activity profiles run for " + report.evaluation.days + " days. Continuous interaction profiles run for 24 hours; the high-input stress profile runs for 8 hours.",
     "The live economy is the control. Proposed configurations are diagnostic comparisons only and are not applied.",
+    "Activity separates player-active minutes from offline-processed and offline-cap time.",
     "",
-    "| Candidate | Profile | Highest gem | Coins | Earned | Spent | Capacity | Occupancy | Blocked streak (min) | Board status |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
+    "| Candidate | Profile | Gem | Active min | Offline h | Coins | Earned | Spent | Capacity | Blocked streak min | Progression |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |"
   ];
   for (const candidate of report.candidates) {
     for (const [key, scenario] of Object.entries(candidate.scenarios)) {
@@ -311,13 +410,14 @@ export function formatLongHorizonReport(report) {
       lines.push("| " + candidate.id
         + " | " + key
         + " | " + end.highestGem
+        + " | " + scenario.activitySummary.activeMinutes
+        + " | " + scenario.activitySummary.offlineProcessedHours
         + " | " + scenario.currency.endingBalance
         + " | " + scenario.currency.totalEarned
         + " | " + scenario.currency.totalSpent
         + " | " + end.capacity
-        + " | " + end.occupancyRatio
         + " | " + end.maxBlockedFullStreakMinutes
-        + " | " + scenario.boardLock.status
+        + " | " + scenario.progressionStatus
         + " |");
     }
   }
@@ -325,11 +425,16 @@ export function formatLongHorizonReport(report) {
   for (const candidate of report.candidates) {
     lines.push("", "### " + candidate.id + " — " + candidate.label);
     for (const [key, scenario] of Object.entries(candidate.scenarios)) {
-      lines.push("", "- " + key + ": " + scenario.purchaseEvents.length + " purchases; discoveries "
-        + JSON.stringify(scenario.discoveryTimeline) + "; diagnostics " + JSON.stringify(scenario.diagnostics));
+      lines.push("", "- " + key + ": " + scenario.purchaseEvents.length + " purchases; sessions "
+        + scenario.activitySummary.sessionCount + "; active " + scenario.activitySummary.activeMinutes
+        + " min; offline processed/capped " + scenario.activitySummary.offlineProcessedHours + "/"
+        + scenario.activitySummary.offlineCappedHours + " h; progression " + scenario.progressionStatus
+        + "; upgrades maxed at " + (scenario.upgradeProgression.firstAllUpgradesMaxedMinute ?? "not reached")
+        + " min; discovery gaps " + JSON.stringify(scenario.discoveryTimeline)
+        + "; diagnostics " + JSON.stringify(scenario.diagnostics));
     }
   }
-  lines.push("", "The JSON report contains every purchase event with exact simulation seconds and before/after upgrade effects, every first-discovery timestamp, and each horizon snapshot.");
+  lines.push("", "The JSON report contains exact purchase/discovery times, inter-discovery gaps, active sessions, offline-cap utilization, upgrade exhaustion, last meaningful progress, and every horizon snapshot.");
   return lines.join("\n");
 }
 
