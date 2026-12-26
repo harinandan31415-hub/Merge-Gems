@@ -170,3 +170,34 @@ The 12-hour prolonged-stall threshold is measured in accumulated active playtime
 
 
 For a controlled comparison of play duration versus spending behaviour, purchase-enabled variants mirror the 15- and 30-minute daily, Monday/Wednesday/Friday, and weekend sessions. These use the same manual interaction rate and upgrade priority order as the five-minute daily buyer. Comparing each buyer with its no-purchase counterpart helps isolate whether progression changes are due to more active play or simply buying the available upgrades.
+
+
+## 30-day activity and purchase-policy results
+
+The December 26, 2026 CI report evaluated the current live economy as the control for 30 simulated days. Amounts below are deterministic simulation outputs, not player telemetry. The five no-purchase profiles deliberately have no upgrade purchase policy; do not read their results as evidence that a player who has coins should avoid buying upgrades. All buyer profiles use the same manual rate (18 board actions/minute), the same priority order (space, speed, income, tap), and at most one purchase/minute during an active session.
+
+| Control profile | Active play | Sessions | Highest gem | Final capacity | Ending coins | Upgrade spend | Board result |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | --- |
+| No-buy: 5 min daily | 150 min | 30 | Sapphire | 8 | 17,759,916.60 | 0 | Recoverable stall |
+| No-buy: 15 min daily | 450 min | 30 | Sapphire | 8 | 23,965,419.60 | 0 | Recoverable stall |
+| No-buy: 30 min daily | 900 min | 30 | Sapphire | 8 | 26,537,078.40 | 0 | Recoverable stall |
+| No-buy: 15 min, Mon/Wed/Fri | 195 min | 13 | Sapphire | 8 | 8,515,479.60 | 0 | Recoverable stall |
+| No-buy: 30 min, weekends | 240 min | 8 | Sapphire | 8 | 6,043,932.60 | 0 | Recoverable stall |
+| Buyer: 5 min daily | 150 min | 30 | Sapphire | 16 | 83,400,554.86 | 2,634,261 | Progressing |
+| Buyer: 15 min daily | 450 min | 30 | Ruby | 16 | 266,616,906.21 | 2,634,261 | Progressing |
+| Buyer: 30 min daily | 900 min | 30 | Ruby | 16 | 543,986,814.13 | 2,634,261 | Known content ceiling |
+| Buyer: 15 min, Mon/Wed/Fri | 195 min | 13 | Sapphire | 16 | 47,035,067.75 | 2,634,261 | Progressing |
+| Buyer: 30 min, weekends | 240 min | 8 | Emerald | 16 | 38,905,706.75 | 2,634,261 | Progressing |
+
+Every buyer profile reached all four upgrade caps during the 30-day run. Approximate first-all-upgrades-maxed times were 7.0 simulated days for the five-minute daily buyer, 4.0 days for the 15-minute daily buyer, 2.0 days for the 30-minute daily buyer, 9.0 days for the three-day buyer, and 12.0 days for the weekend buyer.
+
+The weekday schedule begins on weekday index 0 (Monday) and repeats every seven days. Therefore, a 30-day run contains 13 Monday/Wednesday/Friday sessions and 8 weekend sessions. The 14-day unit tests independently verify complete two-week totals of 6 and 4 sessions.
+
+Interpretation:
+
+- Session duration alone does not expand the board in no-buy profiles because they deliberately never purchase the workbench upgrade. They accumulate coins but remain at eight cells.
+- Purchase participation materially changes progression. The 15-minute daily buyer reaches Ruby by day 30; the 30-minute daily buyer reaches Ruby and then the known maximum-capacity content ceiling.
+- Less frequent buyer schedules still max the upgrades, but have not reached Ruby by day 30: the three-day buyer is at Sapphire and the weekend buyer at Emerald.
+- The five-minute daily buyer reaches Sapphire by day 30 and remains progression-active between scheduled sessions. The active-time stall metric correctly ignores normal overnight absences.
+
+The refined optimizer winner remains very close to the live control across this activity matrix. These results improve diagnosis but do not justify applying a different economy configuration. The live game economy remains unchanged.

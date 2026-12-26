@@ -85,3 +85,10 @@
 - Verified the merge-income invariant for every gem pair: two gems at rate R become one gem at rate 2R, preserving income exactly. This confirms merging is a space/progression action, not a currency exploit.
 - Added a reproducible Node test suite and a dependency-free Chromium harness. Final test run: 11/11 economy tests passed; 28/28 browser checks passed, including 1440×900/1024×600 desktop and 390×844/320×568 mobile layouts, upgrade purchases/caps, old-save migration, crate opening/passive income, merges, board recovery, endgame messaging, and no browser runtime errors.
 - Identified the expected 16-cell Ruby-era terminal ceiling: seven Rubies plus one of each lower gem tier can fill all cells with no merge available. The UI now explains that current content is complete; a future gem/content milestone must add another way to reclaim cells.
+
+
+## 2026-12-26 — 30-day activity and purchase matrix results
+
+- Added purchase-enabled counterparts for the 15-/30-minute daily, Monday/Wednesday/Friday, and weekend schedules so session duration and purchase participation can be compared independently.
+- The 30-day live-control report shows no-buy profiles remain at eight cells because those scenarios intentionally never buy upgrades. Buyer profiles max all four upgrades; 15-minute daily play reaches Ruby, 30-minute daily play reaches the known content ceiling, three-day play reaches Sapphire, and weekend play reaches Emerald.
+- Recorded exact baseline balances, active session totals, purchase spend, progression classifications, and interpretation caveats in the economy balance documentation. The optimizer winner remains close to the live control, so no live economy values were changed.
