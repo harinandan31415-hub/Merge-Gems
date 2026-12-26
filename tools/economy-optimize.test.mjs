@@ -26,6 +26,7 @@ test("candidate generation changes only declared parameters and never mutates sh
   assert.equal(CURRENT_RULES.upgrades.speed.baseCost, originalSpeedCost);
   assert.ok(candidate.rules.baseCrateIntervalMs > candidate.rules.minCrateIntervalMs);
   assert.ok(candidate.rules.startingClickPower + candidate.rules.upgrades.tap.clickPowerStep * candidate.rules.upgrades.tap.maxLevel <= candidate.rules.maxClickPower);
+  assert.equal(candidate.rules.clickPowerStep, candidate.rules.upgrades.tap.clickPowerStep);
   assert.deepEqual(Object.keys(candidate.values).sort(), SEARCH_SPACE.map(item => item.key).sort());
 });
 
@@ -42,6 +43,8 @@ test("one candidate evaluation covers casual, manual, buyer, tap, and stress pro
   assert.equal(result.scenarios.manualBuyer.name.includes("manual buyer"), true);
   assert.equal(result.scenarios.autoTapBuyer.name.includes("30 generator taps"), true);
   assert.equal(result.scenarios.stress.name.includes("300 generator taps"), true);
+  assert.equal(result.checks.find(check => check.name === "configuration-valid").passed, true);
+  assert.equal(result.configuration.economy.clickPowerStep, result.configuration.upgrades.tap.clickPowerStep);
   assert.equal(result.checks.some(check => check.name === "finite-economy"), true);
   assert.equal(result.checks.some(check => check.name === "stress-and-exploit-guard"), true);
   assert.equal(result.penalty, result.checks.reduce((sum, check) => sum + check.penalty, 0));

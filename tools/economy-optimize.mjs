@@ -9,7 +9,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GEMS } from "../src/js/data/gems.js";
-import { ECONOMY, UPGRADES } from "../src/js/data/economy.js";
 import { CURRENT_RULES, simulateScenario, upgradeCost } from "./economy-sim.mjs";
 
 export const SEARCH_SPACE = Object.freeze([
@@ -88,6 +87,7 @@ export function buildCandidateRules(values, baseRules = CURRENT_RULES) {
         throw new RangeError("Unknown candidate parameter: " + key);
       }
       rules.upgrades[upgradeId][property] = value;
+      if (key === "tap.clickPowerStep") rules.clickPowerStep = value;
     } else {
       if (!(key in rules)) throw new RangeError("Unknown candidate parameter: " + key);
       rules[key] = value;
@@ -160,6 +160,7 @@ function validateCandidateRules(rules) {
   const errors = [];
   if (!(rules.baseCrateIntervalMs > rules.minCrateIntervalMs)) errors.push("base crate interval must exceed the minimum interval");
   if (!(rules.startingClickPower > 0 && rules.startingClickPower < rules.maxClickPower)) errors.push("starting tap strength must be between zero and the maximum");
+  if (Math.abs(rules.clickPowerStep - rules.upgrades.tap.clickPowerStep) > 1e-9) errors.push("shared tap power step must match the tap upgrade effect");
   const penultimateTapPower = rules.startingClickPower + rules.upgrades.tap.clickPowerStep * (rules.upgrades.tap.maxLevel - 1);
   if (penultimateTapPower >= rules.maxClickPower - 1e-9) errors.push("tap upgrades reach the power cap before their configured maximum level");
   const penultimateSpeedInterval = rules.baseCrateIntervalMs * rules.upgrades.speed.intervalMultiplier ** (rules.upgrades.speed.maxLevel - 1);
@@ -262,6 +263,7 @@ function summarizeScenario(result) {
     highestGemIndex,
     firstRubyMinutes: result.firstDiscoveryMinutes.Ruby ?? null,
     firstSpaceMinutes: firstSpace?.minute ?? null,
+    firstBlockedFullMinute: result.firstBlockedFullMinute,
     cratesSpawned: result.cratesSpawned,
     cratesOpened: result.cratesOpened,
     merges: result.merges,
