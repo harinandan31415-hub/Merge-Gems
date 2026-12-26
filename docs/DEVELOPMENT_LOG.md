@@ -1,5 +1,11 @@
 # Merge Gems — Development Log
 
+## 2026-12-26 — Active-time progression stall correction
+
+- Changed prolonged progression-stall classification to use accumulated active playtime since the last meaningful board or upgrade action, not wall-clock time.
+- Kept elapsed wall-clock time and discovery gaps visible for offline pacing analysis.
+- Added a regression assertion proving that a daily buyer who has maxed upgrades is not falsely diagnosed as stalled solely because of a normal overnight absence.
+
 ## 2026-12-26 — Activity-sensitive progression matrix
 
 - Added weekday-aware schedules for five- and 15-/30-minute daily play, three 15-minute sessions per week, and weekend-only sessions.

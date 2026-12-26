@@ -191,7 +191,8 @@ function classifyProgressionStatus(result, boardLock, inactivityThresholdMinutes
   }
   if (boardLock.status === "recoverable-stall") return "recoverable-board-stall";
   if (boardLock.status === "known-content-ceiling") return "known-content-ceiling";
-  if (result.minutesSinceLastProgress !== null && result.minutesSinceLastProgress >= inactivityThresholdMinutes) {
+  if (result.activeMinutesSinceLastProgress !== null
+    && result.activeMinutesSinceLastProgress >= inactivityThresholdMinutes) {
     return result.allUpgradesMaxed ? "upgrades-exhausted" : "progression-stalled";
   }
   return "progressing";
@@ -226,8 +227,8 @@ function summarizeScenario(result, profile, rules, hours) {
       severity: "warning",
       minutesSinceLastProgress: result.minutesSinceLastProgress,
       message: progressionStatus === "upgrades-exhausted"
-        ? "All upgrades are maxed and meaningful progression has been inactive for at least 12 hours."
-        : "Meaningful progression has been inactive for at least 12 hours without a classified board-lock explanation."
+        ? "All upgrades are maxed and meaningful progression has been inactive for at least 12 hours of active play."
+        : "Meaningful progression has been inactive for at least 12 hours of active play without a classified board-lock explanation."
     });
   }
   if (progressionStatus === "awaiting-player-interaction") {
@@ -285,7 +286,8 @@ function summarizeScenario(result, profile, rules, hours) {
       lastInteractionMinute: result.lastInteractionMinute,
       lastBoardProgressMinute: result.lastBoardProgressMinute,
       lastProgressMinute: result.lastProgressMinute,
-      minutesSinceLastProgress: result.minutesSinceLastProgress
+      minutesSinceLastProgress: result.minutesSinceLastProgress,
+      activeMinutesSinceLastProgress: result.activeMinutesSinceLastProgress
     },
     upgradeProgression: {
       firstAllUpgradesMaxedMinute: result.firstAllUpgradesMaxedMinute,

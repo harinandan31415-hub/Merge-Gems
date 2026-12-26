@@ -164,3 +164,6 @@ Each profile reports session count, active minutes, offline-processed hours, and
 Progress diagnostics distinguish `awaiting-player-interaction`, `recoverable-board-stall`, `known-content-ceiling`, `progression-stalled`, `upgrades-exhausted`, and `progressing`. They also report the last meaningful progression time, the first time all upgrades were maxed, and elapsed time between discoveries. Opening crates and merging gems count as board progress; selecting a gem is interaction but not completed progression. Passive coin accrual alone is not considered gem progression.
 
 These are diagnostic classifications only. They do not change upgrade costs, award automatic expansions, or reinterpret the known Ruby-era content ceiling as an economy-price failure.
+
+
+The 12-hour prolonged-stall threshold is measured in accumulated active playtime since meaningful progress, not wall-clock time. Normal overnight or weekly absences therefore cannot falsely trigger a progression-stall or upgrade-exhaustion diagnosis. Wall-clock discovery gaps and offline-cap utilization remain separately visible.

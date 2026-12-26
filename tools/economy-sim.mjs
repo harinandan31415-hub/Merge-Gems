@@ -98,6 +98,7 @@ function createScenarioState(rules) {
     lastInteractionSecond: null,
     lastBoardProgressSecond: null,
     lastProgressSecond: null,
+    lastProgressActiveSeconds: null,
     lastUpgradePurchaseSecond: null,
     firstAllUpgradesMaxedSecond: null
   };
@@ -127,6 +128,7 @@ function openAndMerge(state) {
     state.lastInteractionSecond = state.timeSeconds;
     state.lastBoardProgressSecond = state.timeSeconds;
     state.lastProgressSecond = state.timeSeconds;
+    state.lastProgressActiveSeconds = state.activeSeconds;
   }
   const result = mergeAllPairs(state.cells);
   state.cells = result.cells;
@@ -136,6 +138,7 @@ function openAndMerge(state) {
     state.lastInteractionSecond = state.timeSeconds;
     state.lastBoardProgressSecond = state.timeSeconds;
     state.lastProgressSecond = state.timeSeconds;
+    state.lastProgressActiveSeconds = state.activeSeconds;
   }
   for (const cell of state.cells) {
     const index = GEM_INDEX.get(cell.type);
@@ -158,6 +161,7 @@ function performBoardAction(state) {
     if (!state.milestones[STARTING_GEM]) state.milestones[STARTING_GEM] = state.timeSeconds;
     state.lastBoardProgressSecond = state.timeSeconds;
     state.lastProgressSecond = state.timeSeconds;
+    state.lastProgressActiveSeconds = state.activeSeconds;
     return "open";
   }
 
@@ -187,6 +191,7 @@ function performBoardAction(state) {
     }
     state.lastBoardProgressSecond = state.timeSeconds;
     state.lastProgressSecond = state.timeSeconds;
+    state.lastProgressActiveSeconds = state.activeSeconds;
     return "merge";
   }
   state.selectedGem = null;
@@ -215,6 +220,7 @@ function purchaseUpgrade(state, rules, id) {
   state.lastInteractionSecond = state.timeSeconds;
   state.lastUpgradePurchaseSecond = state.timeSeconds;
   state.lastProgressSecond = state.timeSeconds;
+  state.lastProgressActiveSeconds = state.activeSeconds;
   const allUpgradesMaxed = Object.entries(rules.upgrades)
     .every(([upgradeId, upgrade]) => (state.upgradeLevels[upgradeId] ?? 0) >= upgrade.maxLevel);
   if (allUpgradesMaxed && state.firstAllUpgradesMaxedSecond === null) {
@@ -499,6 +505,7 @@ export function simulateScenario({
     lastBoardProgressMinute: state.lastBoardProgressSecond === null ? null : round(state.lastBoardProgressSecond / 60, 2),
     lastProgressMinute: state.lastProgressSecond === null ? null : round(state.lastProgressSecond / 60, 2),
     minutesSinceLastProgress: state.lastProgressSecond === null ? null : round((state.timeSeconds - state.lastProgressSecond) / 60, 2),
+    activeMinutesSinceLastProgress: state.lastProgressActiveSeconds === null ? null : round((state.activeSeconds - state.lastProgressActiveSeconds) / 60, 2),
     lastUpgradePurchaseMinute: state.lastUpgradePurchaseSecond === null ? null : round(state.lastUpgradePurchaseSecond / 60, 2),
     firstAllUpgradesMaxedMinute: state.firstAllUpgradesMaxedSecond === null ? null : round(state.firstAllUpgradesMaxedSecond / 60, 2),
     allUpgradesMaxed: Object.entries(rules.upgrades)

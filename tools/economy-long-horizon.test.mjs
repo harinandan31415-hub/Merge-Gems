@@ -91,6 +91,10 @@ test("progression diagnostics distinguish stalled boards, content ceiling, and m
   assert.equal(scenarios.autoTapBuyer.progressionStatus, "known-content-ceiling");
   assert.ok(scenarios.autoTapBuyer.upgradeProgression.allUpgradesMaxed);
   assert.ok(scenarios.autoTapBuyer.upgradeProgression.firstAllUpgradesMaxedMinute > 0);
+  assert.equal(scenarios.dailyBuyer.upgradeProgression.allUpgradesMaxed, true);
+  assert.equal(scenarios.dailyBuyer.progressionStatus, "progressing",
+    "normal once-daily offline time must not count as 12 hours of active-play stagnation");
+  assert.ok(scenarios.dailyBuyer.activitySummary.activeMinutesSinceLastProgress < 12 * 60);
   assert.ok(scenarios.dailyCasual.discoveryTimeline.every((event,index) =>
     index === 0 ? event.gapFromPreviousMinutes === null : event.gapFromPreviousMinutes >= 0
   ));
