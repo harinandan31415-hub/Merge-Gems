@@ -434,6 +434,21 @@ function rangeCheck(checks, name, value, range, penalty) {
   );
 }
 
+export function classifyBoardLock(scenario, {
+  maxCapacity = CURRENT_RULES.maxCapacity,
+  thresholdMinutes = OPTIMIZER_TARGETS.maximumRecoverableBoardLockMinutes
+} = {}) {
+  const longestStreakMinutes = Number(scenario?.maxBlockedFullStreakMinutes ?? 0);
+  const capacity = Number(scenario?.capacity ?? 0);
+  if (longestStreakMinutes <= thresholdMinutes) {
+    return { status: "clear", longestStreakMinutes, capacity };
+  }
+  if (capacity < maxCapacity) {
+    return { status: "recoverable-stall", longestStreakMinutes, capacity };
+  }
+  return { status: "known-content-ceiling", longestStreakMinutes, capacity };
+}
+
 export function evaluateCandidate(candidate, { hours = 2, days = 7 } = {}) {
   if (!(hours > 0) || !Number.isFinite(hours)) throw new RangeError("Simulation hours must be a positive finite number.");
   if (!Number.isInteger(days) || days < 1 || days > 14) throw new RangeError("Daily simulation days must be an integer from 1 to 14.");
@@ -484,17 +499,21 @@ export function evaluateCandidate(candidate, { hours = 2, days = 7 } = {}) {
     scenarios.manualBuyer.highestGem + ", capacity " + scenarios.manualBuyer.capacity + "; target " + OPTIMIZER_TARGETS.minimumManualBuyerGem + "+ and at least one expansion"
   );
 
-  const manualLock = scenarios.manualBuyer.capacity < rules.maxCapacity
-    && scenarios.manualBuyer.maxBlockedFullStreakMinutes > OPTIMIZER_TARGETS.maximumRecoverableBoardLockMinutes;
-  const autoLock = scenarios.autoBuyer.capacity < rules.maxCapacity
-    && scenarios.autoBuyer.maxBlockedFullStreakMinutes > OPTIMIZER_TARGETS.maximumRecoverableBoardLockMinutes;
+  const boardLockDiagnostics = {
+    manualBuyer: classifyBoardLock(scenarios.manualBuyer, { maxCapacity: rules.maxCapacity }),
+    autoBuyer: classifyBoardLock(scenarios.autoBuyer, { maxCapacity: rules.maxCapacity }),
+    stress: classifyBoardLock(scenarios.stress, { maxCapacity: rules.maxCapacity })
+  };
+  const manualLock = boardLockDiagnostics.manualBuyer.status === "recoverable-stall";
+  const autoLock = boardLockDiagnostics.autoBuyer.status === "recoverable-stall";
+  const stressLock = boardLockDiagnostics.stress.status === "recoverable-stall";
   addCheck(
     checks,
     "manual-board-lock",
     !manualLock,
     45,
     manualLock
-      ? "manual buyer stayed full without a merge or expansion for " + scenarios.manualBuyer.maxBlockedFullStreakMinutes + " minutes"
+      ? "manual buyer stayed full without a merge or expansion for " + boardLockDiagnostics.manualBuyer.longestStreakMinutes + " minutes"
       : "no prolonged recoverable full-board lock detected"
   );
   addCheck(
@@ -503,9 +522,28 @@ export function evaluateCandidate(candidate, { hours = 2, days = 7 } = {}) {
     !autoLock,
     35,
     autoLock
-      ? "auto buyer stayed full without a merge or expansion for " + scenarios.autoBuyer.maxBlockedFullStreakMinutes + " minutes"
+      ? "auto buyer stayed full without a merge or expansion for " + boardLockDiagnostics.autoBuyer.longestStreakMinutes + " minutes"
       : "no prolonged recoverable full-board lock detected"
   );
+  addCheck(
+    checks,
+    "stress-board-lock",
+    !stressLock,
+    45,
+    stressLock
+      ? "high-input stress profile remained blocked below maximum capacity for " + boardLockDiagnostics.stress.longestStreakMinutes + " minutes"
+      : boardLockDiagnostics.stress.status === "known-content-ceiling"
+        ? "stress profile reached the known maximum-capacity content ceiling; this is a content limitation, not an upgrade-price failure"
+        : "no prolonged recoverable stress-profile board lock detected"
+  );
+  const diagnostics = Object.entries(boardLockDiagnostics)
+    .filter(([, value]) => value.status === "known-content-ceiling")
+    .map(([profile, value]) => ({
+      type: "known-content-ceiling",
+      profile,
+      durationMinutes: value.longestStreakMinutes,
+      message: profile + " reached the known " + rules.maxCapacity + "-cell no-pair content ceiling"
+    }));
 
   const speedUseful = auto.upgradePurchases.speed > 0 && auto.crateIntervalSeconds < rules.baseCrateIntervalMs / 1000;
   const incomeUseful = auto.upgradePurchases.income > 0 && auto.multiplier > rules.incomeMultiplierStart;
@@ -551,6 +589,8 @@ export function evaluateCandidate(candidate, { hours = 2, days = 7 } = {}) {
     refinementParent: candidate.refinementParent ?? null,
     refinementDimension: candidate.refinementDimension ?? null,
     refinementDirection: candidate.refinementDirection ?? null,
+    boardLockDiagnostics,
+    diagnostics,
     configuration: extractConfiguration(rules),
     configurationErrors,
     checks,
@@ -680,6 +720,12 @@ function textReport(report) {
   report.best.checks.forEach(check => {
     lines.push("- [" + (check.passed ? "x" : " ") + "] " + check.name + ": " + check.detail);
   });
+  if (report.best.diagnostics.length) {
+    lines.push("", "### Known content-ceiling diagnostics");
+    report.best.diagnostics.forEach(item => {
+      lines.push("- " + item.message + " (" + item.durationMinutes + " minutes).");
+    });
+  }
   lines.push("", "Full per-profile results and the proposed configuration are saved in the JSON report.");
   lines.push("The candidate is for review only. The optimizer never changes src/js/data/economy.js.");
   return lines.join("\n");

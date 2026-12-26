@@ -4,6 +4,7 @@ import { CURRENT_RULES } from "./economy-sim.mjs";
 import {
   SEARCH_SPACE,
   buildCandidateRules,
+  classifyBoardLock,
   compareCandidates,
   createOptimizerReport,
   evaluateCandidate,
@@ -68,6 +69,18 @@ test("refinement validates its parent list and step size", () => {
   assert.throws(() => generateRefinementCandidates({ parents: [{}] }), /complete candidate values/);
 });
 
+test("board-lock classification separates clear boards, recoverable stalls, and the known content ceiling", () => {
+  assert.deepEqual(classifyBoardLock(
+    { capacity: 15, maxBlockedFullStreakMinutes: 31 }
+  ), { status: "recoverable-stall", longestStreakMinutes: 31, capacity: 15 });
+  assert.deepEqual(classifyBoardLock(
+    { capacity: 16, maxBlockedFullStreakMinutes: 31 }
+  ), { status: "known-content-ceiling", longestStreakMinutes: 31, capacity: 16 });
+  assert.deepEqual(classifyBoardLock(
+    { capacity: 15, maxBlockedFullStreakMinutes: 10 }
+  ), { status: "clear", longestStreakMinutes: 10, capacity: 15 });
+});
+
 test("one candidate evaluation covers casual, manual, buyer, tap, and stress profiles", () => {
   const baseline = generateCandidates({ count: 0 })[0];
   const result = evaluateCandidate(baseline, { hours: 0.1, days: 1 });
@@ -80,6 +93,9 @@ test("one candidate evaluation covers casual, manual, buyer, tap, and stress pro
   assert.equal(result.configuration.economy.clickPowerStep, result.configuration.upgrades.tap.clickPowerStep);
   assert.equal(result.checks.some(check => check.name === "finite-economy"), true);
   assert.equal(result.checks.some(check => check.name === "stress-and-exploit-guard"), true);
+  assert.equal(result.checks.some(check => check.name === "stress-board-lock"), true);
+  assert.deepEqual(Object.keys(result.boardLockDiagnostics), ["manualBuyer", "autoBuyer", "stress"]);
+  assert.ok(Array.isArray(result.diagnostics));
   assert.ok(result.qualityScore >= 0 && result.qualityScore <= 1000);
   assert.equal(result.penalty, result.checks.reduce((sum, check) => sum + check.penalty, 0));
   assert.equal(result.score, Number((1000 - result.penalty).toFixed(2)));

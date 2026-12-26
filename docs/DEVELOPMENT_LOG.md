@@ -1,5 +1,13 @@
 # Merge Gems — Development Log
 
+## 2026-12-26 — Stress-profile board-lock review
+
+- Reviewed the refined 96-configuration report and found that the highest-ranked candidates could spend more than 30 minutes blocked below maximum workbench capacity in the high-input stress profile.
+- Extended the recoverable-board-lock check to the stress profile, alongside the existing manual-buyer and no-tap auto-buyer profiles.
+- Added explicit board-lock classification: clear, recoverable stall below maximum capacity, or known content ceiling at maximum capacity. The latter is reported as a diagnostic rather than an economy-balance failure.
+- Added regression coverage for the three classifications and ensured the text report surfaces known content-ceiling diagnostics.
+- This check does not invent a recycling mechanic or alter the live game economy; it prevents the optimizer from ranking configurations that strand a high-input player while an expansion is still available.
+
 ## 2026-12-26 — Optimizer report review and second-stage refinement
 
 - Reviewed the generated 25-configuration report: 10 candidates passed all hard checks, while 15 missed the first-Ruby target within the two-hour evaluation horizon.
