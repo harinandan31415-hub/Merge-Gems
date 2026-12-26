@@ -19,7 +19,7 @@ export const SEARCH_SPACE = Object.freeze([
   { key: "speed.intervalMultiplier", min: 0.82, max: 0.92, scale: "linear", digits: 4 },
   { key: "tap.baseCost", min: 80, max: 220, scale: "log", integer: 5 },
   { key: "tap.growth", min: 1.35, max: 1.75, scale: "linear", digits: 4 },
-  { key: "tap.clickPowerStep", min: 0.018, max: 0.03, scale: "linear", digits: 4 },
+  { key: "tap.clickPowerStep", min: 0.018, max: 0.025, scale: "linear", digits: 4 },
   { key: "income.baseCost", min: 220, max: 480, scale: "log", integer: 5 },
   { key: "income.growth", min: 1.6, max: 2.3, scale: "linear", digits: 4 },
   { key: "space.baseCost", min: 6_000, max: 16_000, scale: "log", integer: 100 },

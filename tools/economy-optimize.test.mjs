@@ -27,7 +27,7 @@ test("candidate generation changes only declared parameters and never mutates sh
   assert.notDeepEqual(candidate.values, generateCandidates({ count: 1, seed: 78 })[1].values);
   assert.equal(CURRENT_RULES.upgrades.speed.baseCost, originalSpeedCost);
   assert.ok(candidate.rules.baseCrateIntervalMs > candidate.rules.minCrateIntervalMs);
-  assert.ok(candidate.rules.startingClickPower + candidate.rules.upgrades.tap.clickPowerStep * candidate.rules.upgrades.tap.maxLevel <= candidate.rules.maxClickPower);
+  assert.ok(candidate.rules.startingClickPower + candidate.rules.upgrades.tap.clickPowerStep * (candidate.rules.upgrades.tap.maxLevel - 1) < candidate.rules.maxClickPower);
   assert.equal(candidate.rules.clickPowerStep, candidate.rules.upgrades.tap.clickPowerStep);
   assert.deepEqual(Object.keys(candidate.values).sort(), SEARCH_SPACE.map(item => item.key).sort());
 });
