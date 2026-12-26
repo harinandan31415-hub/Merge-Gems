@@ -31,8 +31,8 @@ jobs:
         with:
           chrome-version: stable
 
-      - name: Run economy and optimizer unit tests
-        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs
+      - name: Run economy, optimizer, and long-horizon unit tests
+        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs tools/economy-long-horizon.test.mjs
 
       - name: Reproduce baseline and sensitivity targets
         run: |
@@ -66,5 +66,16 @@ jobs:
         with:
           name: merge-gems-economy-candidates
           path: ${{ runner.temp }}/merge-gems-economy-candidates.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run 30-day multi-profile economy evaluation
+        run: node tools/economy-long-horizon.mjs --input "$RUNNER_TEMP/merge-gems-economy-candidates.json" --days 30 --candidates 2 --out "$RUNNER_TEMP/merge-gems-long-horizon.json"
+
+      - name: Upload long-horizon evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-gems-long-horizon
+          path: ${{ runner.temp }}/merge-gems-long-horizon.json
           if-no-files-found: error
           retention-days: 14

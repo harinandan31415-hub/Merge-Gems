@@ -176,3 +176,55 @@ test("sensitivity sweep keeps board-expansion and Ruby pacing inside the target 
   assert.ok(candidates.every(candidate => candidate.targetPass));
   assert.ok(candidates.every(candidate => candidate.finite));
 });
+
+
+test("long-horizon checkpoints preserve economy, board, and upgrade state", () => {
+  const result = simulateScenario({
+    hours: 24,
+    activity: "continuous",
+    interactionMode: "auto",
+    purchaseOrder: ["speed", "income", "space"],
+    purchasesPerMinute: 6,
+    name: "24-hour checkpoint regression"
+  });
+  const eightHour = result.checkpoints.find(item => item.minute === 480);
+  const oneDay = result.checkpoints.find(item => item.minute === 1440);
+  assert.ok(eightHour, "8-hour checkpoint should be recorded");
+  assert.ok(oneDay, "24-hour checkpoint should be recorded");
+  assert.equal(eightHour.timeSeconds, 8 * 60 * 60);
+  assert.equal(oneDay.elapsedHours, 24);
+  assert.ok(oneDay.totalEarned >= eightHour.totalEarned);
+  assert.ok(oneDay.totalSpent >= eightHour.totalSpent);
+  assert.equal(oneDay.occupancyRatio, Number((oneDay.occupied / oneDay.capacity).toFixed(3)));
+  assert.deepEqual(oneDay.upgradeLevels, result.upgradeLevels);
+  assert.ok(result.peakCoins >= Number(result.coins));
+});
+
+test("purchase and discovery timelines retain exact deterministic simulation seconds", () => {
+  const result = simulateScenario({
+    hours: 2,
+    activity: "continuous",
+    interactionMode: "auto",
+    purchaseOrder: ["speed", "income", "space"],
+    purchasesPerMinute: 6,
+    name: "exact event timing"
+  });
+  assert.ok(result.purchaseEvents.length > 0);
+  for (const event of result.purchaseEvents) {
+    assert.ok(Number.isInteger(event.timeSeconds));
+    assert.equal(event.minuteExact, Number((event.timeSeconds / 60).toFixed(4)));
+    assert.equal(event.elapsedHours, Number((event.timeSeconds / 3600).toFixed(4)));
+    assert.ok(event.after && event.before);
+  }
+  const speed = result.purchaseEvents.find(event => event.upgrade === "speed");
+  assert.ok(speed);
+  assert.ok(speed.after.crateInterval < speed.before.crateInterval);
+  assert.ok(result.discoveryTimeline.length > 0);
+  assert.deepEqual(
+    result.discoveryTimeline.map(event => event.timeSeconds),
+    [...result.discoveryTimeline.map(event => event.timeSeconds)].sort((a, b) => a - b)
+  );
+  for (const event of result.discoveryTimeline) {
+    assert.equal(result.firstDiscoverySeconds[event.gem], event.timeSeconds);
+  }
+});

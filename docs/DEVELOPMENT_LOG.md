@@ -1,5 +1,13 @@
 # Merge Gems — Development Log
 
+## 2026-12-26 — Multi-horizon economy diagnostics
+
+- Extended simulator checkpoints from the existing five-minute-to-eight-hour schedule through 24 hours, 3 days, 7 days, 14 days, and 30 days. Each snapshot now captures currency flow, peak balance, upgrade levels and next costs, first discoveries, occupancy pressure, and board-lock timing.
+- Purchase records now preserve exact simulation seconds plus the before/after values for the purchased upgrade; first-discovery events are also emitted as an ordered timestamped timeline.
+- Added a separate long-horizon evaluator. It always includes the current economy as a control and compares up to two unique passing optimizer candidates using hands-off, daily casual, daily buyer, continuous manual, manual buyer, auto buyer, tap-assisted auto buyer, and stress profiles.
+- Each candidate/profile is simulated once and emits cumulative snapshots at the supported horizons. The evaluator reports currency and late-game diagnostics without silently changing the live economy or scoring the known maximum-capacity Ruby-era content ceiling as an economy failure.
+- Added deterministic tests for checkpoint capture, exact event times, candidate filtering, profile coverage, long-horizon reporting, and repeatability. CI now runs these tests and uploads the separate long-horizon JSON report.
+
 ## 2026-12-26 — Stress-profile board-lock review
 
 - Reviewed the refined 96-configuration report and found that the highest-ranked candidates could spend more than 30 minutes blocked below maximum workbench capacity in the high-input stress profile.

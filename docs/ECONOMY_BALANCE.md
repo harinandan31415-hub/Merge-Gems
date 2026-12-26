@@ -137,3 +137,19 @@ node --test tools/economy-sim.test.mjs
 ```
 
 The Chromium harness exercises the actual repository HTML, CSS and JavaScript source in an isolated browser document. It checks desktop and mobile overflow, upgrade prices/purchases/caps, legacy migration, crate opening and passive income, merging, full-board recovery, the maximum-capacity message, and browser errors. It has no npm package dependency; set `CHROME_BIN` if Chromium is not on `PATH`.
+
+
+## Long-horizon economy evaluation
+
+The multi-variable optimizer still performs the bounded 2-hour continuous and 7-day daily search used for efficient candidate ranking. A separate long-horizon pass now evaluates the current live economy as an immutable control alongside the top two unique passing optimizer candidates. It does not tune or apply economy values.
+
+Run it after generating an optimizer report:
+
+    node tools/economy-optimize.mjs --count 24 --seed 20261226 --hours 2 --days 7 --refine 3 --refine-step 0.06 --out tools/reports/economy-optimizer-best.json
+    node tools/economy-long-horizon.mjs --input tools/reports/economy-optimizer-best.json --days 30 --candidates 2 --out tools/reports/economy-long-horizon.json
+
+The long-horizon runner executes each candidate/profile once and records cumulative snapshots at 8 hours, 24 hours, 3 days, 7 days, 14 days, and 30 days when the profile reaches those checkpoints. The profile set includes hands-off idle, daily five-minute casual play, daily five-minute buying, continuous manual play, continuous manual buying, no-tap auto handling, tap-assisted auto handling, and the existing 300-taps/minute stress case. Daily profiles run for the selected number of days; continuous interaction profiles run for 24 hours and the stress case runs for 8 hours.
+
+The JSON report includes exact purchase simulation seconds, purchase costs and levels, before/after upgrade effects, cumulative coins earned and spent, current and peak balances, upgrade levels and next costs at each horizon, first-discovery timestamps, gem counts, board occupancy/capacity pressure, blocked-board timing and streaks, and final progression state. The board-lock diagnostic distinguishes a recoverable stall below maximum capacity from the known maximum-capacity no-pair content ceiling. The existing 4,000,000 coins per simulated hour stress guardrail is only applied to the explicit stress profile; normal profiles are reported rather than judged against an invented economy target.
+
+The long-horizon report is a diagnostic comparison, not a second optimizer score. Its candidate selection is deterministic, the live economy is always included, and repeated runs with the same optimizer report and options produce the same JSON. The CI workflow runs this evaluation for the baseline and the top two passing candidates, then uploads the full JSON report as a separate artifact.

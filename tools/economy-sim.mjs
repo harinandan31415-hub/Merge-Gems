@@ -18,7 +18,7 @@ export const CURRENT_RULES = Object.freeze({ ...ECONOMY, upgrades: UPGRADES });
 
 const GEM_INDEX = new Map(GEMS.map((gem, index) => [gem.id, index]));
 const GEM_BY_ID = new Map(GEMS.map(gem => [gem.id, gem]));
-const CHECKPOINT_MINUTES = [5, 15, 30, 60, 120, 240, 480];
+export const CHECKPOINT_MINUTES = Object.freeze([5, 15, 30, 60, 120, 240, 480, 1440, 4320, 10080, 20160, 43200]);
 const round = (value, digits = 2) => Number(value.toFixed(digits));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -61,6 +61,8 @@ function createScenarioState(rules) {
   return {
     timeSeconds: 0,
     coins: 0,
+    peakCoins: 0,
+    peakCoinsAtSecond: 0,
     totalEarned: 0,
     totalSpent: 0,
     dust: 0,
@@ -177,16 +179,33 @@ function spawnCrate(state, active) {
 }
 
 function purchaseUpgrade(state, rules, id) {
+  const before = {
+    crateInterval: state.crateInterval,
+    clickPower: state.clickPower,
+    incomeMultiplier: state.incomeMultiplier,
+    capacity: state.capacity
+  };
   const result = applyUpgrade(state, id, { economy: rules, upgrades: rules.upgrades });
   if (!result.success) return false;
   state.totalSpent += result.cost;
   state.upgradePurchases[id]++;
+  const after = {
+    crateInterval: state.crateInterval,
+    clickPower: state.clickPower,
+    incomeMultiplier: state.incomeMultiplier,
+    capacity: state.capacity
+  };
   state.purchaseEvents.push({
+    timeSeconds: state.timeSeconds,
     minute: round(state.timeSeconds / 60, 2),
+    minuteExact: round(state.timeSeconds / 60, 4),
+    elapsedHours: round(state.timeSeconds / 3600, 4),
     upgrade: id,
     level: result.level,
     cost: result.cost,
-    balance: round(state.coins)
+    balance: round(state.coins),
+    before,
+    after
   });
   return true;
 }
@@ -219,7 +238,7 @@ function buyAccordingToPolicy(state, rules, scenario) {
   }
 }
 
-function recordCheckpoint(state, minute) {
+function recordCheckpoint(state, minute, rules) {
   const gemCounts = Object.fromEntries(GEMS.map(gem => [gem.name, 0]));
   for (const cell of state.cells) {
     if (cell?.type && cell.type !== "crate") {
@@ -231,19 +250,57 @@ function recordCheckpoint(state, minute) {
     .filter(cell => cell && cell.type !== "crate")
     .map(cell => GEM_INDEX.get(cell.type))
     .reduce((best, value) => Math.max(best, value), -1);
+  const elapsedHours = minute / 60;
+  const firstDiscoveryMinutes = Object.fromEntries(
+    Object.entries(state.milestones).map(([id, seconds]) => [GEM_BY_ID.get(id).name, round(seconds / 60, 2)])
+  );
+  const discoveryTimeline = Object.entries(state.milestones)
+    .map(([id, timeSeconds]) => ({
+      gem: GEM_BY_ID.get(id).name,
+      timeSeconds,
+      minute: round(timeSeconds / 60, 2),
+      hours: round(timeSeconds / 3600, 4)
+    }))
+    .sort((left, right) => left.timeSeconds - right.timeSeconds);
+  const nextUpgradeCosts = Object.fromEntries(
+    Object.keys(state.upgradeLevels).map(id => {
+      const cost = upgradeCost(rules, id, state.upgradeLevels[id]);
+      return [id, Number.isFinite(cost) ? cost : null];
+    })
+  );
   state.checkpoints.push({
     minute,
+    timeSeconds: minute * 60,
+    elapsedHours: round(elapsedHours, 4),
+    elapsedDays: round(elapsedHours / 24, 4),
     crates: state.cratesSpawned,
     opened: state.cratesOpened,
     highestGem: highestGem < 0 ? "None" : GEMS[highestGem].name,
     occupied: state.cells.length,
     capacity: state.capacity,
+    occupancyRatio: round(state.cells.length / state.capacity, 3),
+    maxOccupancy: state.maxOccupancy,
     boardFull: isFull(state),
+    boardFullMinutes: round(state.boardFullSeconds / 60, 2),
+    blockedFullMinutes: round(state.blockedFullSeconds / 60, 2),
+    firstBlockedFullMinute: state.firstBlockedFullSecond === null ? null : round(state.firstBlockedFullSecond / 60, 2),
+    maxBlockedFullStreakMinutes: round(state.maxBlockedFullStreakSeconds / 60, 2),
     incomePerSecond: round(boardIncome(state.cells, state.incomeMultiplier), 3),
     coins: round(state.coins),
+    totalEarned: round(state.totalEarned),
+    totalSpent: round(state.totalSpent),
+    netCoinsCreated: round(state.totalEarned - state.totalSpent),
+    earnedPerSimulatedHour: round(state.totalEarned / elapsedHours, 2),
+    peakCoins: round(state.peakCoins),
+    peakCoinsAtSecond: state.peakCoinsAtSecond,
     multiplier: round(state.incomeMultiplier, 3),
     crateIntervalSeconds: round(state.crateInterval / 1000, 2),
     clickPower: round(state.clickPower, 3),
+    upgradeLevels: { ...state.upgradeLevels },
+    upgradePurchases: { ...state.upgradePurchases },
+    nextUpgradeCosts,
+    firstDiscoveryMinutes,
+    discoveryTimeline,
     gemCounts
   });
 }
@@ -283,6 +340,10 @@ export function simulateScenario({
       const earned = boardIncome(state.cells, state.incomeMultiplier);
       state.coins += earned;
       state.totalEarned += earned;
+      if (state.coins > state.peakCoins) {
+        state.peakCoins = state.coins;
+        state.peakCoinsAtSecond = second;
+      }
     }
 
     if (active) {
@@ -338,7 +399,7 @@ export function simulateScenario({
     }
     if (state.incomeMultiplier > 1000) state.incomeMultiplierCapReached = true;
 
-    if (checkpointSeconds.has(second)) recordCheckpoint(state, checkpointSeconds.get(second));
+    if (checkpointSeconds.has(second)) recordCheckpoint(state, checkpointSeconds.get(second), rules);
     previousActive = active;
   }
 
@@ -365,6 +426,15 @@ export function simulateScenario({
     boardActions: state.boardActions,
     highestGem: highestGem < 0 ? "None" : GEMS[highestGem].name,
     firstDiscoveryMinutes: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [GEM_BY_ID.get(id).name, round(seconds / 60, 2)])),
+    firstDiscoverySeconds: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [GEM_BY_ID.get(id).name, seconds])),
+    discoveryTimeline: Object.entries(state.milestones)
+      .map(([id, timeSeconds]) => ({
+        gem: GEM_BY_ID.get(id).name,
+        timeSeconds,
+        minute: round(timeSeconds / 60, 2),
+        hours: round(timeSeconds / 3600, 4)
+      }))
+      .sort((left, right) => left.timeSeconds - right.timeSeconds),
     cratesSpawned: state.cratesSpawned,
     cratesOpened: state.cratesOpened,
     merges: state.merges,
@@ -378,12 +448,19 @@ export function simulateScenario({
     maxBlockedFullStreakMinutes: round(state.maxBlockedFullStreakSeconds / 60, 2),
     incomePerSecond: round(boardIncome(state.cells, state.incomeMultiplier), 3),
     coins: Number.isFinite(state.coins) ? round(state.coins) : String(state.coins),
+    peakCoins: Number.isFinite(state.peakCoins) ? round(state.peakCoins) : String(state.peakCoins),
+    peakCoinsAtSecond: state.peakCoinsAtSecond,
     totalEarned: Number.isFinite(state.totalEarned) ? round(state.totalEarned) : String(state.totalEarned),
     totalSpent: round(state.totalSpent),
     multiplier: Number.isFinite(state.incomeMultiplier) ? round(state.incomeMultiplier, 3) : String(state.incomeMultiplier),
     crateIntervalSeconds: round(state.crateInterval / 1000, 2),
     clickPower: round(state.clickPower, 3),
-    upgradePurchases: state.upgradePurchases,
+    upgradeLevels: { ...state.upgradeLevels },
+    upgradePurchases: { ...state.upgradePurchases },
+    nextUpgradeCosts: Object.fromEntries(Object.keys(state.upgradeLevels).map(id => {
+      const cost = upgradeCost(rules, id, state.upgradeLevels[id]);
+      return [id, Number.isFinite(cost) ? cost : null];
+    })),
     purchaseEvents: state.purchaseEvents,
     finalGemCounts,
     checkpoints: state.checkpoints,
