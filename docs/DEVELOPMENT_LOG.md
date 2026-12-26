@@ -1,5 +1,15 @@
 # Merge Gems — Development Log
 
+## 2026-12-26 — Optimizer report review and second-stage refinement
+
+- Reviewed the generated 25-configuration report: 10 candidates passed all hard checks, while 15 missed the first-Ruby target within the two-hour evaluation horizon.
+- Identified that the original compliance score tied every passing candidate at 1,000, leaving candidate ID as the effective tie-breaker. Added a separate transparent 1,000-point quality score to distinguish pacing and player-profile outcomes without weakening hard constraints.
+- Added target-fit components for expansion/Ruby timing, daily casual and buyer progression, manual buyer progression, manual-versus-auto Ruby timing, and upgrade usefulness. Passing candidates rank before failing candidates; compliance score precedes quality score.
+- Replaced the effectively inactive one-billion-coin stress ceiling with a provisional 4,000,000 coins per simulated hour guardrail for the 300-taps/minute profile.
+- Added deterministic elite coordinate refinement: the best three structurally valid coarse candidates each seed up to 24 one-parameter neighbours, bounded to the declared search ranges. Default search size is up to 97 configurations.
+- Widened the speed-effect and tap-strength search ranges to include the current live baseline values, so the refinement stage can actually move in both directions around the existing configuration.
+- Expanded automated tests for refinement bounds/determinism, quality ranking, stress exploit detection, and report reproducibility. Updated the CI workflow to run and upload the full refined candidate report.
+
 ## 2026-12-26 — Multi-variable economy search
 
 - Added a seeded Latin-hypercube candidate generator covering 12 bounded economy dimensions, with the current live configuration always included as the baseline.

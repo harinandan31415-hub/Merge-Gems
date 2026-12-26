@@ -16,10 +16,10 @@ export const SEARCH_SPACE = Object.freeze([
   { key: "startingClickPower", min: 0.025, max: 0.045, scale: "linear", digits: 4 },
   { key: "speed.baseCost", min: 120, max: 260, scale: "log", integer: 5 },
   { key: "speed.growth", min: 1.4, max: 1.8, scale: "linear", digits: 4 },
-  { key: "speed.intervalMultiplier", min: 0.885, max: 0.93, scale: "linear", digits: 4 },
+  { key: "speed.intervalMultiplier", min: 0.82, max: 0.92, scale: "linear", digits: 4 },
   { key: "tap.baseCost", min: 80, max: 220, scale: "log", integer: 5 },
   { key: "tap.growth", min: 1.35, max: 1.75, scale: "linear", digits: 4 },
-  { key: "tap.clickPowerStep", min: 0.018, max: 0.023, scale: "linear", digits: 4 },
+  { key: "tap.clickPowerStep", min: 0.018, max: 0.03, scale: "linear", digits: 4 },
   { key: "income.baseCost", min: 220, max: 480, scale: "log", integer: 5 },
   { key: "income.growth", min: 1.6, max: 2.3, scale: "linear", digits: 4 },
   { key: "space.baseCost", min: 6_000, max: 16_000, scale: "log", integer: 100 },
@@ -33,7 +33,10 @@ export const OPTIMIZER_TARGETS = Object.freeze({
   minimumDailyBuyerGem: "Peridot",
   minimumManualBuyerGem: "Peridot",
   maximumRecoverableBoardLockMinutes: 15,
-  maximumStressEarnings: 1_000_000_000
+  maximumStressEarningsPerHour: 4_000_000,
+  idealFirstExpansionMinutes: 40,
+  idealFirstRubyMinutes: 90,
+  idealManualAutoRubyGapMinutes: 10
 });
 
 const GEM_INDEX = new Map(GEMS.map((gem, index) => [gem.name, index]));
@@ -121,6 +124,62 @@ function extractConfiguration(rules) {
   };
 }
 
+export function candidateSignature(values) {
+  return JSON.stringify(SEARCH_SPACE.map(dimension => values[dimension.key]));
+}
+
+function dimensionFraction(dimension, value) {
+  return dimension.scale === "log"
+    ? Math.log(value / dimension.min) / Math.log(dimension.max / dimension.min)
+    : (value - dimension.min) / (dimension.max - dimension.min);
+}
+
+export function generateRefinementCandidates({
+  parents,
+  stepFraction = 0.06,
+  baseRules = CURRENT_RULES,
+  existingCandidates = []
+} = {}) {
+  if (!Array.isArray(parents)) throw new TypeError("Refinement parents must be an array.");
+  if (!(stepFraction > 0 && stepFraction <= 0.25) || !Number.isFinite(stepFraction)) {
+    throw new RangeError("Refinement step must be greater than 0 and at most 0.25.");
+  }
+
+  const seen = new Set(existingCandidates.map(candidate => candidateSignature(candidate.values)));
+  const refined = [];
+  for (const parent of parents) {
+    if (!parent?.values || typeof parent.values !== "object") {
+      throw new TypeError("Every refinement parent must have a complete candidate values object.");
+    }
+    for (const dimension of SEARCH_SPACE) {
+      const current = parent.values[dimension.key];
+      const currentFraction = dimensionFraction(dimension, current);
+      for (const direction of [-1, 1]) {
+        const nextFraction = clamp(currentFraction + direction * stepFraction, 0, 1);
+        const sampled = sampleDimension(dimension, nextFraction);
+        const nextValue = clamp(sampled, dimension.min, dimension.max);
+        if (nextValue === current) continue;
+
+        const values = { ...parent.values, [dimension.key]: nextValue };
+        const signature = candidateSignature(values);
+        if (seen.has(signature)) continue;
+        seen.add(signature);
+        const directionLabel = direction < 0 ? "lower" : "higher";
+        refined.push({
+          id: "refine-" + String(refined.length + 1).padStart(3, "0"),
+          label: "Refinement around " + parent.id + ": " + dimension.key + " " + directionLabel,
+          values,
+          rules: buildCandidateRules(values, baseRules),
+          refinementParent: parent.id,
+          refinementDimension: dimension.key,
+          refinementDirection: directionLabel
+        });
+      }
+    }
+  }
+  return refined;
+}
+
 export function generateCandidates({ count = 24, seed = 20261226, baseRules = CURRENT_RULES } = {}) {
   if (!Number.isInteger(count) || count < 0 || count > 256) {
     throw new RangeError("Candidate count must be an integer from 0 to 256.");
@@ -158,9 +217,12 @@ export function generateCandidates({ count = 24, seed = 20261226, baseRules = CU
 
 function validateCandidateRules(rules) {
   const errors = [];
-  if (!(rules.baseCrateIntervalMs > rules.minCrateIntervalMs)) errors.push("base crate interval must exceed the minimum interval");
+  if (!(rules.minCrateIntervalMs > 0 && rules.baseCrateIntervalMs > rules.minCrateIntervalMs)) errors.push("base crate interval must exceed a positive minimum interval");
   if (!(rules.startingClickPower > 0 && rules.startingClickPower < rules.maxClickPower)) errors.push("starting tap strength must be between zero and the maximum");
+  if (!(rules.upgrades.tap.clickPowerStep > 0)) errors.push("tap upgrade strength increase must be positive");
   if (Math.abs(rules.clickPowerStep - rules.upgrades.tap.clickPowerStep) > 1e-9) errors.push("shared tap power step must match the tap upgrade effect");
+  if (!(rules.upgrades.speed.intervalMultiplier > 0 && rules.upgrades.speed.intervalMultiplier < 1)) errors.push("speed interval multiplier must be between zero and one");
+  if (!(rules.upgrades.income.multiplier > 1)) errors.push("income upgrade multiplier must exceed one");
   const penultimateTapPower = rules.startingClickPower + rules.upgrades.tap.clickPowerStep * (rules.upgrades.tap.maxLevel - 1);
   if (penultimateTapPower >= rules.maxClickPower - 1e-9) errors.push("tap upgrades reach the power cap before their configured maximum level");
   const penultimateSpeedInterval = rules.baseCrateIntervalMs * rules.upgrades.speed.intervalMultiplier ** (rules.upgrades.speed.maxLevel - 1);
@@ -287,6 +349,75 @@ function addCheck(checks, name, passed, penalty, detail) {
   checks.push({ name, passed: Boolean(passed), penalty: passed ? 0 : penalty, detail });
 }
 
+function centeredFit(value, target, tolerance) {
+  if (!Number.isFinite(value)) return 0;
+  return clamp(1 - Math.abs(value - target) / tolerance, 0, 1);
+}
+
+function progressionFit(index, minimumIndex) {
+  return clamp((index - minimumIndex + 1) / 3, 0, 1);
+}
+
+function calculateQuality(scenarios, upgradeUsefulness) {
+  const auto = scenarios.autoBuyer;
+  const manual = scenarios.manualBuyer;
+  const expansion = centeredFit(
+    auto.firstSpaceMinutes,
+    OPTIMIZER_TARGETS.idealFirstExpansionMinutes,
+    (OPTIMIZER_TARGETS.firstExpansionMinutes.max - OPTIMIZER_TARGETS.firstExpansionMinutes.min) / 2
+  );
+  const ruby = centeredFit(
+    auto.firstRubyMinutes,
+    OPTIMIZER_TARGETS.idealFirstRubyMinutes,
+    (OPTIMIZER_TARGETS.firstRubyMinutes.max - OPTIMIZER_TARGETS.firstRubyMinutes.min) / 2
+  );
+  const dailyCasual = progressionFit(
+    scenarios.dailyCasual.highestGemIndex,
+    GEM_INDEX.get(OPTIMIZER_TARGETS.minimumDailyCasualGem)
+  );
+  const dailyBuyer = progressionFit(
+    scenarios.dailyBuyer.highestGemIndex,
+    GEM_INDEX.get(OPTIMIZER_TARGETS.minimumDailyBuyerGem)
+  );
+  const manualBuyer = progressionFit(
+    scenarios.manualBuyer.highestGemIndex,
+    GEM_INDEX.get(OPTIMIZER_TARGETS.minimumManualBuyerGem)
+  );
+
+  const manualAutoGap = Number.isFinite(manual.firstRubyMinutes) && Number.isFinite(auto.firstRubyMinutes)
+    ? manual.firstRubyMinutes - auto.firstRubyMinutes
+    : null;
+  const parity = manualAutoGap === null
+    ? 0
+    : centeredFit(
+        manualAutoGap,
+        OPTIMIZER_TARGETS.idealManualAutoRubyGapMinutes,
+        30
+      );
+
+  const components = {
+    expansionTiming: round(expansion * 220, 2),
+    rubyTiming: round(ruby * 220, 2),
+    dailyCasualProgression: round(dailyCasual * 120, 2),
+    dailyBuyerProgression: round(dailyBuyer * 120, 2),
+    manualBuyerProgression: round(manualBuyer * 120, 2),
+    manualAutoProgressionParity: round(parity * 100, 2),
+    upgradeUsefulness: round(upgradeUsefulness * 100, 2)
+  };
+  return {
+    score: round(Object.values(components).reduce((sum, value) => sum + value, 0), 2),
+    components,
+    manualAutoRubyGapMinutes: manualAutoGap === null ? null : round(manualAutoGap, 2)
+  };
+}
+
+export function compareCandidates(left, right) {
+  return Number(right.passed) - Number(left.passed)
+    || right.score - left.score
+    || right.qualityScore - left.qualityScore
+    || left.id.localeCompare(right.id);
+}
+
 function rangeCheck(checks, name, value, range, penalty) {
   const passed = Number.isFinite(value) && value >= range.min && value <= range.max;
   const distance = value === null || !Number.isFinite(value)
@@ -388,7 +519,9 @@ export function evaluateCandidate(candidate, { hours = 2, days = 7 } = {}) {
 
   const maxIncomeMultiplier = rules.incomeMultiplierStart * rules.upgrades.income.multiplier ** rules.upgrades.income.maxLevel;
   const stress = scenarios.stress;
-  const stressSafe = stress.totalEarned <= OPTIMIZER_TARGETS.maximumStressEarnings
+  const stressEarningsPerHour = stress.totalEarned / hours;
+  stress.earningsPerHour = round(stressEarningsPerHour, 2);
+  const stressSafe = stressEarningsPerHour <= OPTIMIZER_TARGETS.maximumStressEarningsPerHour
     && stress.multiplier <= round(maxIncomeMultiplier, 3) + 0.001
     && stress.crateIntervalSeconds >= rules.minCrateIntervalMs / 1000 - 1e-6
     && stress.clickPower <= rules.maxClickPower + 1e-6;
@@ -398,17 +531,26 @@ export function evaluateCandidate(candidate, { hours = 2, days = 7 } = {}) {
     stressSafe,
     120,
     stressSafe
-      ? "high-input stress case stayed within configured income, speed, tap, and currency bounds"
-      : "stress case exceeded a configured cap or the " + OPTIMIZER_TARGETS.maximumStressEarnings + " coin earnings guardrail"
+      ? "high-input stress case earned " + round(stressEarningsPerHour) + " coins/hour; limit " + OPTIMIZER_TARGETS.maximumStressEarningsPerHour
+      : "stress case earned " + round(stressEarningsPerHour) + " coins/hour or exceeded a configured income, speed, or tap cap"
   );
 
   const penalty = checks.reduce((total, check) => total + check.penalty, 0);
+  const upgradeUsefulness = [speedUseful, incomeUseful, spaceUseful, tapUseful].filter(Boolean).length / 4;
+  const quality = calculateQuality(scenarios, upgradeUsefulness);
   return {
     id: candidate.id,
     label: candidate.label,
     score: round(1000 - penalty, 2),
+    qualityScore: quality.score,
+    quality: quality.components,
+    manualAutoRubyGapMinutes: quality.manualAutoRubyGapMinutes,
     passed: checks.every(check => check.passed),
     penalty,
+    values: { ...candidate.values },
+    refinementParent: candidate.refinementParent ?? null,
+    refinementDimension: candidate.refinementDimension ?? null,
+    refinementDirection: candidate.refinementDirection ?? null,
     configuration: extractConfiguration(rules),
     configurationErrors,
     checks,
@@ -421,24 +563,53 @@ export function createOptimizerReport({
   seed = 20261226,
   hours = 2,
   days = 7,
+  refineParents = 3,
+  refineStep = 0.06,
   baseRules = CURRENT_RULES
 } = {}) {
-  const candidates = generateCandidates({ count, seed, baseRules });
-  const ranked = candidates
-    .map(candidate => evaluateCandidate(candidate, { hours, days }))
-    .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id));
+  if (!Number.isInteger(refineParents) || refineParents < 0 || refineParents > 8) {
+    throw new RangeError("Refinement parent count must be an integer from 0 to 8.");
+  }
+
+  const coarseCandidates = generateCandidates({ count, seed, baseRules });
+  const coarseResults = coarseCandidates.map(candidate => ({
+    candidate,
+    result: evaluateCandidate(candidate, { hours, days })
+  }));
+  const elite = [...coarseResults]
+    .sort((left, right) => compareCandidates(left.result, right.result))
+    .filter(item => item.result.configurationErrors.length === 0)
+    .slice(0, refineParents);
+  const refinedCandidates = generateRefinementCandidates({
+    parents: elite.map(item => item.candidate),
+    stepFraction: refineStep,
+    baseRules,
+    existingCandidates: coarseCandidates
+  });
+  const refinedResults = refinedCandidates.map(candidate => ({
+    candidate,
+    result: evaluateCandidate(candidate, { hours, days })
+  }));
+  const ranked = [...coarseResults, ...refinedResults]
+    .map(item => item.result)
+    .sort(compareCandidates);
   const best = ranked[0];
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     search: {
-      algorithm: "seeded Latin-hypercube sampling",
+      algorithm: "seeded Latin-hypercube sampling + bounded elite coordinate refinement",
       seed: seed >>> 0,
       sampledCandidates: count,
-      totalCandidates: candidates.length,
+      coarseCandidateCount: coarseCandidates.length,
+      refinementParentCount: elite.length,
+      refinementParentIds: elite.map(item => item.candidate.id),
+      refinementStepFraction: refineStep,
+      refinementCandidateCount: refinedCandidates.length,
+      totalCandidates: ranked.length,
       dimensions: SEARCH_SPACE.map(({ key, min, max, scale }) => ({ key, min, max, scale })),
       continuousHours: hours,
       dailyDays: days,
-      comparison: "Every candidate uses the same deterministic player profiles and simulation horizons."
+      comparison: "Every coarse and refined candidate uses identical deterministic player profiles and simulation horizons. Passing candidates rank by compliance score, then target-fit quality score."
     },
     targets: OPTIMIZER_TARGETS,
     best,
@@ -447,19 +618,21 @@ export function createOptimizerReport({
 }
 
 function parseArguments(args) {
-  const options = { count: 24, seed: 20261226, hours: 2, days: 7, out: "tools/reports/economy-optimizer-best.json", json: false, help: false };
+  const options = { count: 24, seed: 20261226, hours: 2, days: 7, refineParents: 3, refineStep: 0.06, out: "tools/reports/economy-optimizer-best.json", json: false, help: false };
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
     if (argument === "--json") options.json = true;
     else if (argument === "--help" || argument === "-h") options.help = true;
-    else if (["--count", "--seed", "--hours", "--days", "--out"].includes(argument)) {
+    else if (["--count", "--seed", "--hours", "--days", "--refine", "--refine-step", "--out"].includes(argument)) {
       const value = args[++index];
       if (value === undefined || value.startsWith("--")) throw new Error("Missing value for " + argument);
       if (argument === "--out") options.out = value;
       else if (argument === "--count") options.count = Number(value);
       else if (argument === "--seed") options.seed = Number(value);
       else if (argument === "--hours") options.hours = Number(value);
-      else options.days = Number(value);
+      else if (argument === "--days") options.days = Number(value);
+      else if (argument === "--refine") options.refineParents = Number(value);
+      else options.refineStep = Number(value);
     } else {
       throw new Error("Unknown argument: " + argument);
     }
@@ -468,6 +641,8 @@ function parseArguments(args) {
   if (!Number.isInteger(options.seed)) throw new TypeError("--seed must be an integer.");
   if (!(options.hours > 0) || !Number.isFinite(options.hours)) throw new RangeError("--hours must be a positive finite number.");
   if (!Number.isInteger(options.days) || options.days < 1 || options.days > 14) throw new RangeError("--days must be an integer from 1 to 14.");
+  if (!Number.isInteger(options.refineParents) || options.refineParents < 0 || options.refineParents > 8) throw new RangeError("--refine must be an integer from 0 to 8.");
+  if (!(options.refineStep > 0 && options.refineStep <= 0.25) || !Number.isFinite(options.refineStep)) throw new RangeError("--refine-step must be greater than 0 and at most 0.25.");
   return options;
 }
 
@@ -475,17 +650,19 @@ function textReport(report) {
   const lines = [
     "# Merge Gems multi-variable economy search",
     "",
-    "Seed: " + report.search.seed + " | sampled candidates: " + report.search.sampledCandidates + " | total including baseline: " + report.search.totalCandidates,
+    "Seed: " + report.search.seed + " | coarse samples: " + report.search.sampledCandidates + " | refined: " + report.search.refinementCandidateCount + " | total: " + report.search.totalCandidates,
     "Profiles: " + report.search.continuousHours + " continuous hours; " + report.search.dailyDays + " daily sessions",
+    "Refinement parents: " + report.search.refinementParentIds.join(", "),
     "",
-    "| Rank | Candidate | Score | Result | First expansion | First Ruby | Daily casual | Daily buyer | Manual buyer |",
-    "| ---: | --- | ---: | --- | ---: | ---: | --- | --- | --- |"
+    "| Rank | Candidate | Compliance | Quality | Result | First expansion | First Ruby | Daily casual | Daily buyer | Manual buyer |",
+    "| ---: | --- | ---: | ---: | --- | ---: | ---: | --- | --- | --- |"
   ];
   report.rankedCandidates.slice(0, 12).forEach((candidate, index) => {
     const profiles = candidate.scenarios;
     lines.push("| " + (index + 1)
       + " | " + candidate.id
       + " | " + candidate.score
+      + " | " + candidate.qualityScore
       + " | " + (candidate.passed ? "PASS" : "REVIEW")
       + " | " + (profiles.autoBuyer.firstSpaceMinutes ?? "—")
       + " | " + (profiles.autoBuyer.firstRubyMinutes ?? "—")
@@ -496,7 +673,9 @@ function textReport(report) {
   });
   lines.push("", "## Best candidate review notes", "");
   lines.push("Candidate: " + report.best.id + " (" + report.best.label + ")");
-  lines.push("Score: " + report.best.score + " / 1000; passed all checks: " + report.best.passed);
+  lines.push("Compliance: " + report.best.score + " / 1000; quality: " + report.best.qualityScore + " / 1000; passed all checks: " + report.best.passed);
+  lines.push("Quality components: " + JSON.stringify(report.best.quality));
+  lines.push("Manual/auto Ruby gap: " + (report.best.manualAutoRubyGapMinutes ?? "not reached") + " minutes.");
   lines.push("");
   report.best.checks.forEach(check => {
     lines.push("- [" + (check.passed ? "x" : " ") + "] " + check.name + ": " + check.detail);
@@ -516,7 +695,7 @@ async function main() {
     return;
   }
   if (options.help) {
-    console.log("Usage: node tools/economy-optimize.mjs [--count 24] [--seed 20261226] [--hours 2] [--days 7] [--out path] [--json]");
+    console.log("Usage: node tools/economy-optimize.mjs [--count 24] [--seed 20261226] [--hours 2] [--days 7] [--refine 3] [--refine-step 0.06] [--out path] [--json]");
     return;
   }
 

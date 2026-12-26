@@ -4,9 +4,11 @@ import { CURRENT_RULES } from "./economy-sim.mjs";
 import {
   SEARCH_SPACE,
   buildCandidateRules,
+  compareCandidates,
   createOptimizerReport,
   evaluateCandidate,
-  generateCandidates
+  generateCandidates,
+  generateRefinementCandidates
 } from "./economy-optimize.mjs";
 
 test("seeded candidate generation is reproducible and retains the current baseline", () => {
@@ -35,6 +37,37 @@ test("unknown and non-finite candidate parameters are rejected", () => {
   assert.throws(() => buildCandidateRules({ baseCrateIntervalMs: Infinity }), /must be finite/);
 });
 
+test("refinement creates deterministic one-coordinate neighbours within every search bound", () => {
+  const baseline = generateCandidates({ count: 0 })[0];
+  const first = generateRefinementCandidates({
+    parents: [baseline],
+    stepFraction: 0.06,
+    existingCandidates: [baseline]
+  });
+  const second = generateRefinementCandidates({
+    parents: [baseline],
+    stepFraction: 0.06,
+    existingCandidates: [baseline]
+  });
+  assert.deepEqual(first, second);
+  assert.equal(first.length, 24);
+  for (const candidate of first) {
+    const changed = SEARCH_SPACE.filter(dimension => candidate.values[dimension.key] !== baseline.values[dimension.key]);
+    assert.equal(changed.length, 1, candidate.label + " must change exactly one parameter");
+    for (const dimension of SEARCH_SPACE) {
+      const value = candidate.values[dimension.key];
+      assert.ok(value >= dimension.min && value <= dimension.max, dimension.key + " fell outside its bounds");
+    }
+    assert.equal(candidate.rules.clickPowerStep, candidate.rules.upgrades.tap.clickPowerStep);
+  }
+  assert.equal(new Set(first.map(candidate => JSON.stringify(candidate.values))).size, first.length);
+});
+
+test("refinement validates its parent list and step size", () => {
+  assert.throws(() => generateRefinementCandidates({ parents: [], stepFraction: 0 }), /Refinement step/);
+  assert.throws(() => generateRefinementCandidates({ parents: [{}] }), /complete candidate values/);
+});
+
 test("one candidate evaluation covers casual, manual, buyer, tap, and stress profiles", () => {
   const baseline = generateCandidates({ count: 0 })[0];
   const result = evaluateCandidate(baseline, { hours: 0.1, days: 1 });
@@ -47,23 +80,67 @@ test("one candidate evaluation covers casual, manual, buyer, tap, and stress pro
   assert.equal(result.configuration.economy.clickPowerStep, result.configuration.upgrades.tap.clickPowerStep);
   assert.equal(result.checks.some(check => check.name === "finite-economy"), true);
   assert.equal(result.checks.some(check => check.name === "stress-and-exploit-guard"), true);
+  assert.ok(result.qualityScore >= 0 && result.qualityScore <= 1000);
   assert.equal(result.penalty, result.checks.reduce((sum, check) => sum + check.penalty, 0));
   assert.equal(result.score, Number((1000 - result.penalty).toFixed(2)));
 });
 
-test("optimizer report ranks candidates deterministically and keeps the proposed config separate", () => {
-  const first = createOptimizerReport({ count: 0, seed: 19, hours: 0.1, days: 1 });
-  const second = createOptimizerReport({ count: 0, seed: 19, hours: 0.1, days: 1 });
-  assert.deepEqual(first, second);
-  assert.equal(first.rankedCandidates.length, 1);
-  assert.deepEqual(first.best.configuration, first.rankedCandidates[0].configuration);
-  assert.ok(first.best.configuration.upgrades.speed.baseCost > 0);
-  assert.equal(first.search.algorithm, "seeded Latin-hypercube sampling");
+test("quality score breaks ties between equally compliant candidates", () => {
+  const better = { id: "better", passed: true, score: 1000, qualityScore: 850 };
+  const lower = { id: "lower", passed: true, score: 1000, qualityScore: 700 };
+  assert.ok(compareCandidates(better, lower) < 0);
+  assert.ok(compareCandidates(lower, better) > 0);
+  const failed = { id: "failed", passed: false, score: 1000, qualityScore: 1000 };
+  assert.ok(compareCandidates(better, failed) < 0);
 });
 
-test("candidate count and simulation horizons are validated", () => {
+test("an excessive income multiplier trips the hourly stress guardrail", () => {
+  const baseline = generateCandidates({ count: 0 })[0];
+  const rules = buildCandidateRules({
+    "income.baseCost": 1,
+    "income.growth": 1.01,
+    "income.multiplier": 20
+  });
+  const result = evaluateCandidate({ ...baseline, id: "stress-probe", rules }, { hours: 2, days: 1 });
+  const guard = result.checks.find(check => check.name === "stress-and-exploit-guard");
+  assert.equal(guard.passed, false);
+  assert.match(guard.detail, /coins\/hour|configured income/);
+});
+
+test("optimizer report performs deterministic coarse and refinement stages", () => {
+  const first = createOptimizerReport({
+    count: 0, seed: 19, hours: 0.1, days: 1, refineParents: 1
+  });
+  const second = createOptimizerReport({
+    count: 0, seed: 19, hours: 0.1, days: 1, refineParents: 1
+  });
+  assert.deepEqual(first, second);
+  assert.equal(first.schemaVersion, 2);
+  assert.equal(first.search.coarseCandidateCount, 1);
+  assert.equal(first.search.refinementParentCount, 1);
+  assert.equal(first.search.refinementCandidateCount, 24);
+  assert.equal(first.search.totalCandidates, 25);
+  assert.equal(first.search.algorithm.includes("coordinate refinement"), true);
+  assert.equal(first.rankedCandidates.length, 25);
+  assert.deepEqual(first.best.configuration, first.rankedCandidates[0].configuration);
+  assert.ok(first.best.configuration.upgrades.speed.baseCost > 0);
+  assert.ok(first.best.qualityScore >= 0 && first.best.qualityScore <= 1000);
+});
+
+test("baseline-only report can disable refinement explicitly", () => {
+  const report = createOptimizerReport({
+    count: 0, seed: 19, hours: 0.1, days: 1, refineParents: 0
+  });
+  assert.equal(report.rankedCandidates.length, 1);
+  assert.equal(report.search.refinementCandidateCount, 0);
+  assert.equal(report.best.id, "baseline");
+});
+
+test("candidate count, refinement settings, and simulation horizons are validated", () => {
   assert.throws(() => generateCandidates({ count: -1 }), /Candidate count/);
   assert.throws(() => generateCandidates({ count: 257 }), /Candidate count/);
   assert.throws(() => evaluateCandidate(generateCandidates({ count: 0 })[0], { hours: 0 }), /positive finite/);
   assert.throws(() => evaluateCandidate(generateCandidates({ count: 0 })[0], { days: 15 }), /1 to 14/);
+  assert.throws(() => createOptimizerReport({ count: 0, refineParents: 9 }), /0 to 8/);
+  assert.throws(() => createOptimizerReport({ count: 0, refineStep: 0.5 }), /at most 0.25/);
 });
