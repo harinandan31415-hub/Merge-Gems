@@ -59,7 +59,7 @@ jobs:
         run: CHROME_BIN="$(command -v google-chrome)" node tools/browser-qa.mjs
 
       - name: Run seeded multi-variable optimizer smoke test
-        run: node tools/economy-optimize.mjs --count 8 --seed 20261226 --hours 2 --days 7 --out "$RUNNER_TEMP/merge-gems-economy-candidates.json"
+        run: node tools/economy-optimize.mjs --count 24 --seed 20261226 --hours 2 --days 7 --out "$RUNNER_TEMP/merge-gems-economy-candidates.json"
 
       - name: Upload optimizer candidate report
         uses: actions/upload-artifact@v4
