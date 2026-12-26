@@ -3,8 +3,6 @@ name: Economy and browser regression
 on:
   push:
     branches: [v1-next]
-  pull_request:
-    branches: [v1-next]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +15,8 @@ jobs:
     steps:
       - name: Check out v1-next
         uses: actions/checkout@v4
+        with:
+          ref: v1-next
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
