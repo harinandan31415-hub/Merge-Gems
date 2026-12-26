@@ -79,6 +79,15 @@ test("activity matrix separates daily durations, weekday attendance, and unatten
   assert.equal(scenarios.threeDayCasual.activitySummary.activeMinutes, 90);
   assert.equal(scenarios.weekendCasual.activitySummary.sessionCount, 4);
   assert.equal(scenarios.weekendCasual.activitySummary.activeMinutes, 120);
+  assert.equal(scenarios.dailyBuyer15.activitySummary.activeMinutes, 210);
+  assert.equal(scenarios.dailyBuyer30.activitySummary.activeMinutes, 420);
+  assert.equal(scenarios.threeDayBuyer.activitySummary.sessionCount, 6);
+  assert.equal(scenarios.threeDayBuyer.activitySummary.activeMinutes, 90);
+  assert.equal(scenarios.weekendBuyer.activitySummary.sessionCount, 4);
+  assert.equal(scenarios.weekendBuyer.activitySummary.activeMinutes, 120);
+  for (const buyer of [scenarios.dailyBuyer15, scenarios.dailyBuyer30, scenarios.threeDayBuyer, scenarios.weekendBuyer]) {
+    assert.ok(buyer.purchaseEvents.length > 0, buyer.profile.key + " should exercise the upgrade purchase policy");
+  }
   assert.equal(scenarios.handsOff.progressionStatus, "awaiting-player-interaction");
   assert.ok(scenarios.dailyCasual.activitySummary.offlineCappedHours > 0);
 });

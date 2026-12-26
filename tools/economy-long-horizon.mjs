@@ -90,6 +90,56 @@ export const LONG_HORIZON_PROFILES = Object.freeze([
     purchasesPerMinute: 1
   },
   {
+    key: "dailyBuyer15",
+    name: "Daily buyer plus — 15 minutes/day, purchases enabled",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 15,
+    interactionMode: "manual",
+    actionsPerMinute: 18,
+    tapsPerMinute: 0,
+    purchaseOrder: ["space", "speed", "income", "tap"],
+    purchasesPerMinute: 1
+  },
+  {
+    key: "dailyBuyer30",
+    name: "Daily extended buyer — 30 minutes/day, purchases enabled",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 30,
+    interactionMode: "manual",
+    actionsPerMinute: 18,
+    tapsPerMinute: 0,
+    purchaseOrder: ["space", "speed", "income", "tap"],
+    purchasesPerMinute: 1
+  },
+  {
+    key: "threeDayBuyer",
+    name: "Three-day buyer — 15 minutes Monday, Wednesday, Friday",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 15,
+    sessionDays: [0, 2, 4],
+    interactionMode: "manual",
+    actionsPerMinute: 18,
+    tapsPerMinute: 0,
+    purchaseOrder: ["space", "speed", "income", "tap"],
+    purchasesPerMinute: 1
+  },
+  {
+    key: "weekendBuyer",
+    name: "Weekend buyer — 30 minutes Saturday and Sunday",
+    duration: "days",
+    activity: "session",
+    sessionMinutes: 30,
+    sessionDays: [5, 6],
+    interactionMode: "manual",
+    actionsPerMinute: 18,
+    tapsPerMinute: 0,
+    purchaseOrder: ["space", "speed", "income", "tap"],
+    purchasesPerMinute: 1
+  },
+  {
     key: "continuousManual",
     name: "Continuous manual — 30 board actions/min, no purchases",
     duration: "hours",

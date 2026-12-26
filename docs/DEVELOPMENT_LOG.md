@@ -1,5 +1,11 @@
 # Merge Gems — Development Log
 
+## 2026-12-26 — Casual buyer activity cross-checks
+
+- Added purchase-enabled counterparts to 15-/30-minute daily, three-day-per-week, and weekend play profiles.
+- Kept manual action rates and upgrade priority identical across buyer variants so report comparisons isolate session frequency/duration and purchase participation.
+- Extended activity-matrix tests to verify scheduled sessions and successful upgrade purchases in all added profiles.
+
 ## 2026-12-26 — Active-time progression stall correction
 
 - Changed prolonged progression-stall classification to use accumulated active playtime since the last meaningful board or upgrade action, not wall-clock time.

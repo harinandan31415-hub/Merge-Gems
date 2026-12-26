@@ -167,3 +167,6 @@ These are diagnostic classifications only. They do not change upgrade costs, awa
 
 
 The 12-hour prolonged-stall threshold is measured in accumulated active playtime since meaningful progress, not wall-clock time. Normal overnight or weekly absences therefore cannot falsely trigger a progression-stall or upgrade-exhaustion diagnosis. Wall-clock discovery gaps and offline-cap utilization remain separately visible.
+
+
+For a controlled comparison of play duration versus spending behaviour, purchase-enabled variants mirror the 15- and 30-minute daily, Monday/Wednesday/Friday, and weekend sessions. These use the same manual interaction rate and upgrade priority order as the five-minute daily buyer. Comparing each buyer with its no-purchase counterpart helps isolate whether progression changes are due to more active play or simply buying the available upgrades.
