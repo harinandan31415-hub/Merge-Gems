@@ -78,10 +78,10 @@ test("reclamation research reports every profile and formats blocked-time and cu
   assert.match(formatted, /Blocked reduction %/);
   assert.match(formatted, /Extra coins earned/);
   assert.match(formatted, /Ending coins Δ/);
-  assert.doesNotMatch(formatted, /\\bundefined\\b/);
+  assert.doesNotMatch(formatted, /\bundefined\b/);
 
-  const summaryHeader = formatted.split("\\n").find(line => line.startsWith("| Candidate | Profiles"));
-  const profileHeader = formatted.split("\\n").find(line => line.startsWith("| Candidate | Profile |"));
+  const summaryHeader = formatted.split("\n").find(line => line.startsWith("| Candidate | Profiles"));
+  const profileHeader = formatted.split("\n").find(line => line.startsWith("| Candidate | Profile |"));
   assert.equal(summaryHeader.split("|").length - 2, 8);
   assert.equal(profileHeader.split("|").length - 2, 13);
 });
