@@ -281,3 +281,78 @@ test("unattended time is distinguished from manual player progress", () => {
   assert.ok(active.lastBoardProgressMinute > 0);
   assert.ok(active.lastProgressMinute > 0);
 });
+
+
+test("workbench reserve is a fraction of the next expansion price and ends at the capacity cap", async () => {
+  const { calculateSpaceReserve, CURRENT_RULES } = await import("./economy-sim.mjs");
+  assert.equal(calculateSpaceReserve(CURRENT_RULES, 0, 0), 0);
+  assert.equal(calculateSpaceReserve(CURRENT_RULES, 0, 0.5), 5_000);
+  assert.equal(calculateSpaceReserve(CURRENT_RULES, 1, 0.5), 10_000);
+  assert.equal(calculateSpaceReserve(CURRENT_RULES, UPGRADES.space.maxLevel, 1), 0);
+  assert.throws(() => calculateSpaceReserve(CURRENT_RULES, 0, 1.1), /between 0 and 1/);
+});
+
+test("a fully funded expansion reserve buys space before spending the reserved balance elsewhere", async () => {
+  const { CURRENT_RULES } = await import("./economy-sim.mjs");
+  const rules = {
+    ...CURRENT_RULES,
+    upgrades: {
+      ...CURRENT_RULES.upgrades,
+      speed: { ...CURRENT_RULES.upgrades.speed, baseCost: 10 },
+      space: { ...CURRENT_RULES.upgrades.space, baseCost: 60 }
+    }
+  };
+  const result = simulateScenario({
+    rules,
+    hours: 1,
+    activity: "continuous",
+    interactionMode: "auto",
+    purchasePolicy: {
+      order: ["speed", "income", "space", "tap"],
+      reserveSpaceFraction: 1,
+      purchasesPerMinute: 6
+    }
+  });
+  assert.ok(result.purchaseEvents.length > 0);
+  assert.equal(result.purchaseEvents[0].upgrade, "space");
+  assert.ok(result.purchasePolicyReserveSkips > 0);
+  assert.equal(result.purchaseEvents[0].reservedForSpaceCoins, undefined);
+  assert.equal(result.nonFiniteDetected, false);
+});
+
+test("zero-reserve policy preserves the legacy ordered-purchase event sequence", () => {
+  const common = {
+    hours: 4,
+    activity: "continuous",
+    interactionMode: "auto",
+    purchasesPerMinute: 6,
+    name: "zero-reserve compatibility"
+  };
+  const legacy = simulateScenario({ ...common, purchaseOrder: ["speed", "income", "space"] });
+  const policy = simulateScenario({
+    ...common,
+    purchasePolicy: {
+      order: ["speed", "income", "space"],
+      reserveSpaceFraction: 0,
+      purchasesPerMinute: 6
+    }
+  });
+  assert.deepEqual(policy.purchaseEvents, legacy.purchaseEvents);
+  assert.deepEqual(policy.upgradePurchases, legacy.upgradePurchases);
+  assert.equal(policy.purchasePolicyReserveSkips, 0);
+});
+
+test("purchase policies reject duplicate, unknown, and invalid reserve settings", () => {
+  assert.throws(() => simulateScenario({
+    hours: 0.1,
+    purchasePolicy: { order: ["space", "space"], reserveSpaceFraction: 0 }
+  }), /duplicate upgrades/);
+  assert.throws(() => simulateScenario({
+    hours: 0.1,
+    purchasePolicy: { order: ["unknown"], reserveSpaceFraction: 0 }
+  }), /unknown upgrade/);
+  assert.throws(() => simulateScenario({
+    hours: 0.1,
+    purchasePolicy: { order: ["space"], reserveSpaceFraction: -0.1 }
+  }), /between 0 and 1/);
+});

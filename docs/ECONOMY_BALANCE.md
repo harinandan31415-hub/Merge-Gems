@@ -201,3 +201,21 @@ Interpretation:
 - The five-minute daily buyer reaches Sapphire by day 30 and remains progression-active between scheduled sessions. The active-time stall metric correctly ignores normal overnight absences.
 
 The refined optimizer winner remains very close to the live control across this activity matrix. These results improve diagnosis but do not justify applying a different economy configuration. The live game economy remains unchanged.
+
+## Automated upgrade purchase-strategy research
+
+The purchase-policy optimizer searches player purchase behaviour independently of the economy optimizer. It does not alter upgrade prices, effects, generator rates, the live economy module, or the current economy control.
+
+Run:
+
+    node tools/economy-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
+
+The bounded search evaluates all 24 permutations of the four upgrade priorities (space, speed, income, and tap) at three workbench-reserve fractions (0%, 50%, and 100%). The reserve is calculated from the price of the next space level at the current level. Before buying a non-space upgrade, the policy checks whether the remaining balance would still cover the configured fraction of that next expansion cost. The reserve automatically becomes zero after the workbench reaches maximum capacity.
+
+A coarse deterministic screen compares the policies against six purchase-enabled activity profiles: five-minute daily buyers, 30-minute daily buyers, Monday/Wednesday/Friday buyers, weekend buyers, the no-tap auto-handler, and the tap-assisted auto-handler. The daily profiles are screened over three days, weekly profiles over at least seven days, and continuous profiles over 24 hours. The strongest candidates then receive a separate final evaluation against eight profiles, including the 15-minute daily and continuous manual buyers, over the requested long horizon.
+
+The strategy score is separate from economy-configuration compliance. It combines progression (500 points), workbench capacity (200), recoverability of below-capacity board stalls (200), and coverage of upgrades that are relevant to the profile (100). Tap coverage is weighted only for profiles that actually use generator taps. Cross-profile ranking uses 65% of the mean profile score and 35% of the weakest profile score, reducing the chance that a policy wins by overfitting one play pattern. This is a deterministic design model, not player telemetry or proof of a globally optimal human strategy.
+
+The JSON report includes the immutable economy fingerprint, exact purchase events and times, reserve skips, first expansion and Ruby timings, discovery timelines, upgrade levels, first-all-upgrades-maxed time, last purchase time, stop reason, progression after maxing, currency flows, board-lock diagnostics, and checkpoints. The simulator stops purchasing naturally when every upgrade reaches its existing hard level cap; no upgrade can be bought beyond that cap. After that point, policies cannot create additional upgrade effects, though the board may continue progressing until it reaches the known content ceiling.
+
+The current per-profile fixed-priority policies are retained as the control. A better-scoring policy is a research recommendation only; neither the optimizer nor CI applies it to the live game's economy or purchase behaviour.

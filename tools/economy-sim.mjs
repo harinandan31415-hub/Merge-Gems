@@ -91,6 +91,7 @@ function createScenarioState(rules) {
     nonFiniteDetected: false,
     incomeMultiplierCapReached: false,
     purchaseEvents: [],
+    purchasePolicyReserveSkips: 0,
     sessionCount: 0,
     activeSeconds: 0,
     offlineProcessedSeconds: 0,
@@ -270,14 +271,66 @@ function shouldTap(scenario, state, second) {
   return clicks;
 }
 
-function buyAccordingToPolicy(state, rules, scenario) {
-  if (!scenario.purchaseOrder?.length) return;
-  const ordersPerMinute = scenario.purchasesPerMinute ?? 1;
-  state.purchaseFraction = (state.purchaseFraction ?? 0) + ordersPerMinute / 60;
+export function calculateSpaceReserve(rules, spaceLevel, fraction) {
+  if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) {
+    throw new RangeError("Space reserve fraction must be between 0 and 1.");
+  }
+  const spaceUpgrade = rules?.upgrades?.space;
+  if (!spaceUpgrade) throw new RangeError("Rules must define the space upgrade.");
+  if (!Number.isInteger(spaceLevel) || spaceLevel < 0) {
+    throw new RangeError("Space upgrade level must be a non-negative integer.");
+  }
+  if (fraction === 0 || spaceLevel >= spaceUpgrade.maxLevel) return 0;
+  const nextExpansionCost = upgradeCost(rules, "space", spaceLevel);
+  return Number.isFinite(nextExpansionCost) ? Math.ceil(nextExpansionCost * fraction) : 0;
+}
+
+function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinute }, rules) {
+  if (purchasePolicy !== null && (typeof purchasePolicy !== "object" || Array.isArray(purchasePolicy))) {
+    throw new TypeError("Purchase policy must be an object or null.");
+  }
+  const order = purchasePolicy?.order ?? purchaseOrder;
+  if (!Array.isArray(order)) throw new TypeError("Purchase order must be an array.");
+  if (new Set(order).size !== order.length) throw new RangeError("Purchase order cannot contain duplicate upgrades.");
+  if (order.some(id => !Object.hasOwn(rules.upgrades, id))) {
+    throw new RangeError("Purchase order contains an unknown upgrade.");
+  }
+  const reserveSpaceFraction = purchasePolicy?.reserveSpaceFraction ?? 0;
+  if (!Number.isFinite(reserveSpaceFraction) || reserveSpaceFraction < 0 || reserveSpaceFraction > 1) {
+    throw new RangeError("Space reserve fraction must be between 0 and 1.");
+  }
+  const rate = purchasePolicy?.purchasesPerMinute ?? purchasesPerMinute;
+  if (!Number.isFinite(rate) || rate < 0) {
+    throw new RangeError("Purchases per minute must be a non-negative finite number.");
+  }
+  return {
+    order: [...order],
+    reserveSpaceFraction,
+    purchasesPerMinute: rate
+  };
+}
+
+function buyAccordingToPolicy(state, rules, policy) {
+  if (!policy.order.length || policy.purchasesPerMinute === 0) return;
+  state.purchaseFraction = (state.purchaseFraction ?? 0) + policy.purchasesPerMinute / 60;
   if (state.purchaseFraction < 1) return;
   state.purchaseFraction -= Math.floor(state.purchaseFraction);
-  for (const id of scenario.purchaseOrder) {
-    if (purchaseUpgrade(state, rules, id)) return;
+  for (const id of policy.order) {
+    const cost = upgradeCost(rules, id, state.upgradeLevels[id] ?? 0);
+    if (!Number.isFinite(cost)) continue;
+    const reserveForSpace = id === "space"
+      ? 0
+      : calculateSpaceReserve(rules, state.upgradeLevels.space ?? 0, policy.reserveSpaceFraction);
+    if (reserveForSpace > 0 && state.coins >= cost && state.coins - cost + 1e-9 < reserveForSpace) {
+      state.purchasePolicyReserveSkips++;
+      continue;
+    }
+    if (purchaseUpgrade(state, rules, id)) {
+      if (reserveForSpace > 0) {
+        state.purchaseEvents[state.purchaseEvents.length - 1].reservedForSpaceCoins = reserveForSpace;
+      }
+      return;
+    }
   }
 }
 
@@ -366,6 +419,7 @@ export function simulateScenario({
   interactionMode = "auto",
   actionsPerMinute = 0,
   purchaseOrder = [],
+  purchasePolicy = null,
   purchasesPerMinute = 1,
   name = "scenario"
 } = {}) {
@@ -385,6 +439,9 @@ export function simulateScenario({
     throw new RangeError("Session start hour must fit the selected session within a day.");
   }
 
+  const resolvedPurchasePolicy = resolvePurchasePolicy({
+    purchaseOrder, purchasePolicy, purchasesPerMinute
+  }, rules);
   const state = createScenarioState(rules);
   const duration = Math.max(1, Math.floor(hours * 60 * 60));
   const checkpointSeconds = new Map(CHECKPOINT_MINUTES.map(minute => [minute * 60, minute]));
@@ -440,7 +497,7 @@ export function simulateScenario({
           }
         }
       }
-      buyAccordingToPolicy(state, rules, { purchaseOrder, purchasesPerMinute });
+      buyAccordingToPolicy(state, rules, resolvedPurchasePolicy);
     }
 
     // Offline time elapses even when the board is full; full boards only pause crates.
@@ -552,6 +609,12 @@ export function simulateScenario({
       return [id, Number.isFinite(cost) ? cost : null];
     })),
     purchaseEvents: state.purchaseEvents,
+    purchasePolicy: resolvedPurchasePolicy.order.length ? {
+      order: [...resolvedPurchasePolicy.order],
+      reserveSpaceFraction: resolvedPurchasePolicy.reserveSpaceFraction,
+      purchasesPerMinute: resolvedPurchasePolicy.purchasesPerMinute
+    } : null,
+    purchasePolicyReserveSkips: state.purchasePolicyReserveSkips,
     finalGemCounts,
     checkpoints: state.checkpoints,
     nonFiniteDetected: state.nonFiniteDetected,

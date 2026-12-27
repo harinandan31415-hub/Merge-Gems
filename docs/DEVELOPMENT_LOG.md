@@ -1,3 +1,10 @@
+## 2026-12-27 — Automated upgrade purchase-strategy optimization
+
+- Extended the shared deterministic simulator with a declarative purchase-policy option and a configurable reserve for the next workbench expansion. The reserve is a bounded fraction of the next space-upgrade cost, is recorded on purchases, and stops applying once capacity is maxed; legacy ordered-purchase scenarios remain compatible.
+- Added a separate policy optimizer that exhaustively compares all 24 upgrade-priority permutations at 0%, 50%, and 100% expansion reserves. Coarse screening spans daily, weekly, auto-handler, and tap-assisted activity patterns; the strongest candidates receive a 30-day, eight-profile evaluation.
+- Added robust cross-profile ranking (65% mean score, 35% worst-profile score), profile-relevant tap-upgrade scoring, exact event/discovery timelines, and explicit max-upgrade stop/post-max progression diagnostics.
+- Added deterministic simulator and optimizer tests, a dedicated purchase-policy CI artifact, and usage/method documentation. The live economy configuration and live game purchase behaviour remain unchanged.
+
 # Merge Gems — Development Log
 
 ## 2026-12-26 — Casual buyer activity cross-checks

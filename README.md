@@ -40,6 +40,9 @@ node tools/economy-sim.mjs --sweep --hours 2
 # Search combinations of economy settings and save the best review candidate
 node tools/economy-optimize.mjs --count 24 --seed 20261226 --hours 2 --days 7 --refine 3 --refine-step 0.06
 
+# Compare upgrade-priority permutations and expansion-reserve strategies
+node tools/economy-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
+
 # Run economy and save-migration regression tests
 node --test tools/economy-sim.test.mjs
 
