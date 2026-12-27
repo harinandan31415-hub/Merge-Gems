@@ -77,6 +77,7 @@ test("full-profile ablation report is deterministic, reuses pressure-refine-002,
     assert.equal(typeof candidate.aggregateNoRegression, "boolean");
     assert.equal(typeof candidate.profileGuard.noRegression, "boolean");
     assert.equal(typeof candidate.timingNoRegression, "boolean");
+    assert.deepEqual(Object.keys(candidate.timing.byControl).sort(), ["adaptive-013", "pressure-refine-002"]);
     assert.equal(typeof candidate.switchLimitPassed, "boolean");
     assert.equal(typeof candidate.stability.meaningfulImprovement, "boolean");
     assert.equal(candidate.eligibleForRecommendation,

@@ -288,7 +288,7 @@ export function createAdaptivePressureStabilityAblationReport({ rules = CURRENT_
     const profileGuard = compareProfileScoresAgainstControls(candidate.final, controlList);
     const bestControlScore = Math.max(...controlList.map(control => control.qualityScore));
     const aggregateNoRegression = candidate.final.qualityScore + EPSILON >= bestControlScore;
-    const timing = compareTimingsAgainstControls(candidate.final, controlList);
+    const timing = compareTimingsAgainstControls(candidate.final, [controls.adaptive013, controls.pressureRefine002]);
     const stability = compareStabilityAgainstNeither(candidate.final, noStabilityCandidate.final);
     const switchLimitPassed = candidate.final.behaviour.withinSwitchLimit;
     const hardGuardsPassed = aggregateNoRegression && profileGuard.noRegression
@@ -346,6 +346,7 @@ export function createAdaptivePressureStabilityAblationReport({ rules = CURRENT_
       finalProfileKeys: [...PURCHASE_POLICY_FINAL_PROFILE_KEYS],
       finalSimulationCount: (candidates.length + 3) * profiles.length,
       reusedCombinedCandidateAsPressureRefine002Control: true,
+      timingGuardControls: ["adaptive-013", "pressure-refine-002"],
       comparisonControls: [
         "current per-profile priorities",
         "fixed-policy-037",
