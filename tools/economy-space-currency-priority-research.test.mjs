@@ -50,7 +50,7 @@ test("Space/currency report is deterministic, complete, and leaves live data unc
 
   const orderedGemNames = [
     ...GEMS.map(gem => gem.name),
-    ...first.experiment.catalogs.find(catalog => catalog.extensionDepth === 4).addedGems.map(gem => gem.name)
+    ...first.experiment.catalogs.flatMap(catalog => catalog.addedGems.map(gem => gem.name))
   ];
   for (const result of first.results) {
     assert.ok(result.board.capacity >= 8);
