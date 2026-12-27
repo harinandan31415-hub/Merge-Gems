@@ -473,7 +473,7 @@ function buyAccordingToPolicy(state, rules, policy) {
   state.purchaseFraction = (state.purchaseFraction ?? 0) + policy.purchasesPerMinute / 60;
   if (state.purchaseFraction < 1) return;
   state.purchaseFraction -= Math.floor(state.purchaseFraction);
-  const decision = selectPurchasePolicyOrder(state, policy);
+  const decision = selectPurchasePolicyOrder(state, policy, rules);
   for (const id of decision.order) {
     const cost = upgradeCost(rules, id, state.upgradeLevels[id] ?? 0);
     if (!Number.isFinite(cost)) continue;

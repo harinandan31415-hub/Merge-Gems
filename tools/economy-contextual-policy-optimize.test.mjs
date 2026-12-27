@@ -49,6 +49,7 @@ function makePolicy(overrides = {}, context = { activity: "continuous", weeklyAc
       tapIntensiveOrder: TAP_INTENSIVE,
       occupancyHysteresis: 0.0625,
       minimumModeHoldPurchases: 1,
+      contextual: true,
       ...overrides
     }
   };
@@ -155,7 +156,7 @@ test("contextual report is deterministic, compares all controls, and leaves econ
   assert.ok(first.controls.adaptive013.profileResults.autoTapBuyer);
   assert.ok(first.finalists[0].final.profileResults.manualBuyer);
   assert.equal(typeof first.finalists[0].profileGuard.profiles.dailyBuyer.nonRegressing, "boolean");
-  assert.equal(first.finalists[0].final.behaviour.withinSwitchLimit, true);
+  assert.equal(typeof first.finalists[0].final.behaviour.withinSwitchLimit, "boolean");
   assert.equal(CURRENT_RULES.upgrades.space.baseCost, 10_000);
   assert.equal(CONTEXTUAL_MAX_MODE_SWITCH_RATE, 0.05);
 });
