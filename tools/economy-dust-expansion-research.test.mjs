@@ -17,11 +17,11 @@ test("Dust expansion research covers high fixed prices and escalating cost model
     { costDust: 50, costGrowth: 1.5 },
     { costDust: 100, costGrowth: 1.5 }
   ]);
-  assert.equal(DUST_EXPANSION_CANDIDATES.length, 13);
+  assert.equal(DUST_EXPANSION_CANDIDATES.length, 15);
   assert.equal(DUST_EXPANSION_CANDIDATES[0].policy, null);
-  assert.deepEqual(DUST_EXPANSION_CANDIDATES.slice(1, 9).map(candidate => candidate.policy.costDust),
+  assert.deepEqual(DUST_EXPANSION_CANDIDATES.slice(1, 11).map(candidate => candidate.policy.costDust),
     DUST_EXPANSION_COSTS);
-  assert.deepEqual(DUST_EXPANSION_CANDIDATES.slice(9).map(candidate => candidate.policy),
+  assert.deepEqual(DUST_EXPANSION_CANDIDATES.slice(11).map(candidate => candidate.policy),
     DUST_EXPANSION_ESCALATING_POLICIES);
 });
 
