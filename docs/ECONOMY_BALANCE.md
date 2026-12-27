@@ -513,3 +513,54 @@ Dust expansion therefore has a progression benefit when paid Space is deferred, 
 ### Next experiment: fixed intermediate paid-Space levels
 
 The reserve matrix did not leave any strategy at a partial paid Space level. A follow-up simulator control now caps the maximum purchased Space level directly at 0, 1, 2, 4, 6, or 8. Its research matrix crosses those caps with three existing purchase orders, the three casual schedules, both Dust-expansion controls, and current/+4 catalogs. The optional level cap is simulator-only and does not change the live upgrade rules.
+
+
+## 2026-12-27 — Fixed partial paid-Space levels × Dust expansion results
+
+The follow-up study completed **216 deterministic simulations** (six paid-Space level caps × three purchase priorities × three daily-session profiles × two Dust policies × current/+4 catalogs) and produced 108 matched expansion comparisons. All 216 coin-accounting checks and all 216 Dust-accounting checks reconciled exactly; no scenario produced non-finite economy values.
+
+**Progression measurement clarification:** the simulator's highestGem field identifies the highest gem still present on the board at the end of a run. That is not necessarily the furthest gem the player discovered during the run. The updated research report now records both the highest gem on the end board and the furthestDiscoveredGem, deriving the latter from the ordered catalog and the historical firstDiscoveryMinutes timeline. The results below refer to the furthest historically discovered gem, not the end-board snapshot.
+
+### Current gem catalog
+
+| Daily session | Paid Space cap | Dust expansion | Furthest discovered | Expansion spend | Final capacity | Blocked full-board time |
+| --- | ---: | --- | --- | ---: | ---: | ---: |
+| 5 minutes | 0 | None | Sapphire | 0 | 8 | 18,720–20,156 min |
+| 5 minutes | 0 | 25 Dust | Emerald | 25 Dust | 9 | 0.12 min |
+| 5 minutes | 1 | None | Emerald | 0 | 9 | 0 min |
+| 15 minutes | 0 | 25 Dust | Ruby | 75 Dust | 11 | 0.35 min |
+| 15 minutes | 1 | 25 Dust | Ruby | 50 Dust | 11 | 0.23 min |
+| 15 minutes | 2 | 25 Dust | Ruby | 25 Dust | 11 | 0.12 min |
+| 15 minutes | 2 | None | Ruby | 0 | 10 | 11,508 min |
+| 15 minutes | 4 | None | Ruby | 0 | 12 | 0 min |
+| 30 minutes | 0 | 25 Dust | Ruby | 150 Dust | 14 | 0.70 min |
+| 30 minutes | 1 | 25 Dust | Ruby | 125 Dust | 14 | 0.58 min |
+| 30 minutes | 2 | 25 Dust | Ruby | 100 Dust | 14 | 0.47 min |
+| 30 minutes | 4 | 25 Dust | Ruby | 50 Dust | 14 | 0.23 min |
+| 30 minutes | 6 | None | Ruby | 0 | 14 | 0 min |
+| 30 minutes | 8 | None | Ruby | 0 | 16 | 0 min |
+
+Priority order has a small timing effect in the five-minute profile; the table uses the observed range where the strategy variants differ. The 15- and 30-minute historical milestone times are effectively the same across the three tested purchase orders.
+
+### +4 post-Ruby research catalog
+
+The 5- and 15-minute schedules did not discover any of the four added provisional gems, so their milestone results match the current catalog. The 30-minute schedule produced the following distinction:
+
+| Paid Space cap | Dust expansion | Furthest discovered | First Diamond | Expansion spend | Final capacity | Blocked time |
+| ---: | --- | --- | ---: | ---: | ---: | ---: |
+| 0 | 25 Dust | Diamond | 24,481.50 min | 100 Dust | 12 | 0.47 min |
+| 1 | 25 Dust | Diamond | 24,481.50 min | 75 Dust | 12 | 0.35 min |
+| 2 | 25 Dust | Diamond | 24,481.17 min | 50 Dust | 12 | 0.23 min |
+| 2 | None | Ruby | Not discovered | 0 | 10 | 27,350 min |
+| 4 | None | Diamond | 31,701.50 min | 0 | 12 | 0 min |
+| 6 | None | Ruby | Not discovered | 0 | 14 | 0 min |
+| 8 | None | Ruby | Not discovered | 0 | 16 | 0 min |
+
+For the 30-minute +4 profile, a paid cap of two Space levels plus two Dust expansions reaches Diamond at about 24,481 minutes with 50 Dust spent and 30,000 coins spent on Space. The cap-four paid-only case reaches Diamond later, at 31,701.50 minutes, with 150,000 coins spent on Space. Caps six and eight remove blocked-board time but do not reach Diamond within this deterministic horizon. This is a simulator result, not a prediction of actual player behavior.
+
+### Interpretation and limits
+
+- Partial paid Space plus limited Dust expansion is a materially different outcome from either no paid Space or automatically purchasing all eight Space levels.
+- More board capacity did not produce monotonically higher historical gem progression in these manual-session simulations. For example, the 30-minute current-catalog profile discovered Ruby with a two-level paid cap at about 11,535 minutes, but reached Ruby later with four, six, or eight paid levels.
+- Dust expansion is used only when the board is full, no mergeable pair exists, and enough Dust is available. The paid Space cap is a research-only ceiling on purchases; it does not alter upgrade prices or the live maximum capacity.
+- These results support further testing of hybrid recovery and progression pacing, but they do not justify a live purchase cap, Dust expansion, a new currency sink, or any gameplay change. No live game parameters, UI, save data, or player-facing behavior changed.

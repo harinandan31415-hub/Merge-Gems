@@ -227,3 +227,12 @@
 - Captured Income/Speed cap timing and per-upgrade post-cap spend. Space absorbed 2.55M coins and Tap at most 64,820; even when all upgrades were maxed, 94.8%–99.2% of coins earned remained in the wallet across the three daily profiles.
 - All 144 coin and Dust accounting checks reconciled; no non-finite scenarios were detected. No live economy values or player-facing behavior changed.
 - Added an opt-in simulator purchase-policy max-level cap and a follow-up 216-scenario study to test exact paid Space caps of 0/1/2/4/6/8 levels with Dust expansion, three purchase priorities, three casual schedules, and current/+4 catalogs. This is research-only and leaves all existing behavior unchanged when no cap is supplied.
+
+
+## 2026-12-27 — Fixed partial paid-Space / Dust-expansion results and progression metric correction
+
+- Completed the 216-scenario 30-day fixed-level matrix across Space purchase caps 0/1/2/4/6/8, three purchase orders, three casual schedules, no-expansion/fixed-25-Dust controls, and current/+4 catalogs; all 216 coin and Dust accounting checks reconciled and no non-finite results occurred.
+- Found hybrid outcomes that the reserve-only matrix could not express: for example, cap 2 plus 25 Dust reached Ruby for the 15-minute current-catalog schedule while leaving only 0.12 blocked minutes; cap 2 plus 100 Dust reached Ruby for the 30-minute current catalog with 0.47 blocked minutes.
+- In the +4 catalog, the 30-minute profile reached Diamond at cap 2 plus 50 Dust in 24,481.17 minutes, versus 31,701.50 minutes with cap 4 and no Dust expansion. Caps 6 and 8 removed blocked time but reached only Ruby within the horizon.
+- Corrected the research reports to distinguish the highest gem discovered historically (derived from the ordered catalog and firstDiscoveryMinutes) from the highest gem remaining on the board at the end. Comparisons and text tables now use the historical discovery milestone for progression.
+- All work remains research-only. No live economy values, upgrade prices, browser UI, save data, or player-facing behavior changed.

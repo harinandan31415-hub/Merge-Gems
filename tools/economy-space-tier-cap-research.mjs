@@ -107,6 +107,23 @@ function validateExpansionCandidates(candidates) {
   }
 }
 
+export function getFurthestDiscoveredGem(firstDiscoveryMinutes, gemDefinitions) {
+  if (!firstDiscoveryMinutes || typeof firstDiscoveryMinutes !== "object"
+    || Array.isArray(firstDiscoveryMinutes) || !Array.isArray(gemDefinitions)) {
+    throw new TypeError("Furthest-gem discovery requires a milestone object and an ordered gem catalog.");
+  }
+  for (let index = gemDefinitions.length - 1; index >= 0; index--) {
+    const name = gemDefinitions[index]?.name;
+    if (typeof name !== "string" || !Object.hasOwn(firstDiscoveryMinutes, name)) continue;
+    const minute = firstDiscoveryMinutes[name];
+    if (!Number.isFinite(minute) || minute < 0) {
+      throw new RangeError("Discovery time for " + name + " must be a finite non-negative number.");
+    }
+    return { name, minute };
+  }
+  return { name: "None", minute: null };
+}
+
 function summarize(result, profile, strategy, spaceCap, extensionDepth, expansion, gemDefinitions) {
   const purchaseCounts = Object.fromEntries(UPGRADE_IDS.map(id => [id, 0]));
   const coinsSpentByUpgrade = Object.fromEntries(UPGRADE_IDS.map(id => [id, 0]));
@@ -147,6 +164,7 @@ function summarize(result, profile, strategy, spaceCap, extensionDepth, expansio
       afterCapsEvents.filter(event => event.upgrade === id).reduce((sum, event) => sum + event.cost, 0)
     ]));
   const gemRank = new Map(gemDefinitions.map((gem, index) => [gem.name, index]));
+  const furthestDiscovered = getFurthestDiscoveredGem(result.firstDiscoveryMinutes, gemDefinitions);
 
   return {
     id: [extensionDepth, strategy.id, spaceCap, profile.key, expansion.id].join("|"),
@@ -167,8 +185,11 @@ function summarize(result, profile, strategy, spaceCap, extensionDepth, expansio
     spaceLevelCap: spaceCap,
     expansion: { id: expansion.id, label: expansion.label, policy: expansion.policy },
     progression: {
-      highestGem: result.highestGem,
-      highestGemRank: gemRank.get(result.highestGem) ?? -1,
+      highestGemOnBoardAtEnd: result.highestGem,
+      highestGemOnBoardAtEndRank: gemRank.get(result.highestGem) ?? -1,
+      furthestDiscoveredGem: furthestDiscovered.name,
+      furthestDiscoveredGemRank: furthestDiscovered.name === "None" ? -1 : gemRank.get(furthestDiscovered.name),
+      furthestDiscoveredMinute: furthestDiscovered.minute,
       firstRubyMinute: result.firstDiscoveryMinutes.Ruby ?? null,
       firstDiscoveryMinutes: result.firstDiscoveryMinutes,
       lastProgressMinute: result.lastProgressMinute,
@@ -226,9 +247,16 @@ function summarize(result, profile, strategy, spaceCap, extensionDepth, expansio
 
 function compareScenario(control, candidate) {
   return {
-    highestGemBefore: control.progression.highestGem,
-    highestGemAfter: candidate.progression.highestGem,
-    progressionRankDifference: candidate.progression.highestGemRank - control.progression.highestGemRank,
+    highestGemOnBoardAtEndBefore: control.progression.highestGemOnBoardAtEnd,
+    highestGemOnBoardAtEndAfter: candidate.progression.highestGemOnBoardAtEnd,
+    furthestDiscoveredGemBefore: control.progression.furthestDiscoveredGem,
+    furthestDiscoveredGemAfter: candidate.progression.furthestDiscoveredGem,
+    progressionRankDifference: candidate.progression.furthestDiscoveredGemRank
+      - control.progression.furthestDiscoveredGemRank,
+    furthestDiscoveryMinuteDifference: control.progression.furthestDiscoveredMinute === null
+      || candidate.progression.furthestDiscoveredMinute === null
+      ? null
+      : roundDifference(candidate.progression.furthestDiscoveredMinute, control.progression.furthestDiscoveredMinute),
     firstRubyMinuteDifference: control.progression.firstRubyMinute === null
       || candidate.progression.firstRubyMinute === null
       ? null
@@ -356,8 +384,8 @@ export function formatSpaceTierCapReport(report) {
     "",
     "Research-only. The optional Space purchase-level cap is a simulator control; no live upgrade or purchase behavior is changed.",
     "",
-    "| Catalog | Profile | Priority | Paid Space cap | Dust policy | Highest gem | Ruby min | Blocked min | Capacity | Paid Space levels | Space coins spent | Coins earned | Coins spent | Ending coins | Dust spent |",
-    "| ---: | --- | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+    "| Catalog | Profile | Priority | Paid Space cap | Dust policy | Furthest discovered | Highest gem on end board | Discovery min | Ruby min | Blocked min | Capacity | Paid Space levels | Space coins spent | Coins earned | Coins spent | Ending coins | Dust spent |",
+    "| ---: | --- | --- | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
   ];
 
   for (const row of report.results) {
@@ -366,7 +394,9 @@ export function formatSpaceTierCapReport(report) {
       + " | " + row.strategy.id
       + " | " + row.spaceLevelCap
       + " | " + row.expansion.id
-      + " | " + row.progression.highestGem
+      + " | " + row.progression.furthestDiscoveredGem
+      + " | " + row.progression.highestGemOnBoardAtEnd
+      + " | " + (row.progression.furthestDiscoveredMinute ?? "—")
       + " | " + (row.progression.firstRubyMinute ?? "—")
       + " | " + row.board.blockedFullMinutes
       + " | " + row.board.capacity
@@ -385,7 +415,8 @@ export function formatSpaceTierCapReport(report) {
     "- Compare Dust expansion only with the no-expansion control for the same catalog, profile, purchase priority, and paid Space cap.",
     "- A paid Space cap is a maximum upgrade level, not a price change. A cap of 0 defers paid Space; a cap of 8 permits the existing full 16-cell upgrade path.",
     "- Dust expansion can add capacity beyond the paid Space level cap when a full board has no mergeable pair and sufficient Dust is available.",
-    "- Purchase order, per-upgrade costs/times, post-Income/Speed-cap spending, coin balances, Dust balances, progression milestones, and board pressure are retained in the JSON report.",
+    "- Furthest discovered is derived from the ordered catalog and historical firstDiscoveryMinutes; highest gem on the end board is a separate end-state measure and can be lower.",
+    "- Purchase order, per-upgrade costs/times, post-Income/Speed-cap spending, coin balances, Dust balances, historical progression milestones, and board pressure are retained in the JSON report.",
     "- This is a deterministic simulator study, not player telemetry or a recommendation to change live economy rules."
   );
 

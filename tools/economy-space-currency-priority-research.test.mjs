@@ -48,8 +48,20 @@ test("Space/currency report is deterministic, complete, and leaves live data unc
   assert.equal(first.experiment.simulatorPolicyMutated, false);
   assert.deepEqual(GEMS, liveGems);
 
+  const orderedGemNames = [
+    ...GEMS.map(gem => gem.name),
+    ...first.experiment.catalogs.find(catalog => catalog.extensionDepth === 4).addedGems.map(gem => gem.name)
+  ];
   for (const result of first.results) {
     assert.ok(result.board.capacity >= 8);
+    const furthestDiscovered = [...orderedGemNames].reverse()
+      .find(name => Object.hasOwn(result.progression.firstDiscoveryMinutes, name));
+    assert.equal(result.progression.furthestDiscoveredGem, furthestDiscovered ?? "None");
+    assert.equal(
+      result.progression.furthestDiscoveredMinute,
+      furthestDiscovered ? result.progression.firstDiscoveryMinutes[furthestDiscovered] : null
+    );
+    assert.equal(typeof result.progression.highestGemOnBoardAtEnd, "string");
     assert.equal(result.dust.accountingDifference, 0);
     assert.equal(result.economy.accountingDifference, 0);
     assert.equal(typeof result.economy.totalEarned, "number");
@@ -84,6 +96,8 @@ test("Space/currency report is deterministic, complete, and leaves live data unc
   for (const [id, comparison] of Object.entries(first.comparisons)) {
     assert.ok(id.includes("|"));
     assert.equal(typeof comparison.progressionRankDifference, "number");
+    assert.equal(typeof comparison.furthestDiscoveredGemBefore, "string");
+    assert.equal(typeof comparison.furthestDiscoveredGemAfter, "string");
     assert.equal(typeof comparison.blockedFullMinutesReduction, "number");
     assert.equal(typeof comparison.coinsEarnedDifference, "number");
     assert.equal(typeof comparison.coinsSpentDifference, "number");

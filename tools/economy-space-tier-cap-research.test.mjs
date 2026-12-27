@@ -52,6 +52,14 @@ test("partial Space report is deterministic, accounts for every currency unit, a
     assert.equal(row.economy.accountingDifference, 0);
     assert.equal(row.dust.accountingDifference, 0);
     assert.equal(row.economy.nonFiniteDetected, false);
+    const furthestDiscovered = [...GEMS].reverse()
+      .find(gem => Object.hasOwn(row.progression.firstDiscoveryMinutes, gem.name));
+    assert.equal(row.progression.furthestDiscoveredGem, furthestDiscovered?.name ?? "None");
+    assert.equal(
+      row.progression.furthestDiscoveredMinute,
+      furthestDiscovered ? row.progression.firstDiscoveryMinutes[furthestDiscovered.name] : null
+    );
+    assert.equal(typeof row.progression.highestGemOnBoardAtEnd, "string");
     for (const id of ["space", "speed", "income", "tap"]) {
       assert.equal(
         row.economy.coinsSpentByUpgrade[id],
@@ -105,7 +113,8 @@ test("partial Space formatter exposes cap, progression, coin balance, and Dust a
   });
   const output = formatSpaceTierCapReport(report);
   assert.match(output, /Paid Space cap/);
-  assert.match(output, /Highest gem/);
+  assert.match(output, /Furthest discovered/);
+  assert.match(output, /Highest gem on end board/);
   assert.match(output, /Ending coins/);
   assert.match(output, /Dust spent/);
   assert.doesNotMatch(output, /\bundefined\b/);

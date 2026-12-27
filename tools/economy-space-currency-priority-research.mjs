@@ -89,6 +89,23 @@ function validateExpansionCandidates(candidates) {
   }
 }
 
+export function getFurthestDiscoveredGem(firstDiscoveryMinutes, gemDefinitions) {
+  if (!firstDiscoveryMinutes || typeof firstDiscoveryMinutes !== "object"
+    || Array.isArray(firstDiscoveryMinutes) || !Array.isArray(gemDefinitions)) {
+    throw new TypeError("Furthest-gem discovery requires a milestone object and an ordered gem catalog.");
+  }
+  for (let index = gemDefinitions.length - 1; index >= 0; index--) {
+    const name = gemDefinitions[index]?.name;
+    if (typeof name !== "string" || !Object.hasOwn(firstDiscoveryMinutes, name)) continue;
+    const minute = firstDiscoveryMinutes[name];
+    if (!Number.isFinite(minute) || minute < 0) {
+      throw new RangeError("Discovery time for " + name + " must be a finite non-negative number.");
+    }
+    return { name, minute };
+  }
+  return { name: "None", minute: null };
+}
+
 function summarize(result, profile, strategy, extensionDepth, expansion, gemDefinitions) {
   const purchaseCounts = Object.fromEntries(UPGRADE_IDS.map(id => [id, 0]));
   const coinsSpentByUpgrade = Object.fromEntries(UPGRADE_IDS.map(id => [id, 0]));
@@ -130,6 +147,7 @@ function summarize(result, profile, strategy, extensionDepth, expansion, gemDefi
       afterCapsEvents.filter(event => event.upgrade === id).reduce((total, event) => total + event.cost, 0)
     ]));
   const gemRank = new Map(gemDefinitions.map((gem, index) => [gem.name, index]));
+  const furthestDiscovered = getFurthestDiscoveredGem(result.firstDiscoveryMinutes, gemDefinitions);
 
   return {
     id: [extensionDepth, strategy.id, profile.key, expansion.id].join("|"),
@@ -150,8 +168,11 @@ function summarize(result, profile, strategy, extensionDepth, expansion, gemDefi
     },
     expansion: { id: expansion.id, label: expansion.label, policy: expansion.policy },
     progression: {
-      highestGem: result.highestGem,
-      highestGemRank: gemRank.get(result.highestGem) ?? -1,
+      highestGemOnBoardAtEnd: result.highestGem,
+      highestGemOnBoardAtEndRank: gemRank.get(result.highestGem) ?? -1,
+      furthestDiscoveredGem: furthestDiscovered.name,
+      furthestDiscoveredGemRank: furthestDiscovered.name === "None" ? -1 : gemRank.get(furthestDiscovered.name),
+      furthestDiscoveredMinute: furthestDiscovered.minute,
       lastProgressMinute: result.lastProgressMinute,
       activeMinutesSinceLastProgress: result.activeMinutesSinceLastProgress,
       firstRubyMinute: result.firstDiscoveryMinutes.Ruby ?? null,
@@ -221,9 +242,12 @@ function compareScenario(control, candidate) {
     : candidate.economy.coinsSpentAfterIncomeAndSpeedCapped - control.economy.coinsSpentAfterIncomeAndSpeedCapped;
 
   return {
-    highestGemBefore: control.progression.highestGem,
-    highestGemAfter: candidate.progression.highestGem,
-    progressionRankDifference: candidate.progression.highestGemRank - control.progression.highestGemRank,
+    highestGemOnBoardAtEndBefore: control.progression.highestGemOnBoardAtEnd,
+    highestGemOnBoardAtEndAfter: candidate.progression.highestGemOnBoardAtEnd,
+    furthestDiscoveredGemBefore: control.progression.furthestDiscoveredGem,
+    furthestDiscoveredGemAfter: candidate.progression.furthestDiscoveredGem,
+    progressionRankDifference: candidate.progression.furthestDiscoveredGemRank
+      - control.progression.furthestDiscoveredGemRank,
     firstRubyMinuteDifference: control.progression.firstRubyMinute === null
       || candidate.progression.firstRubyMinute === null
       ? null
@@ -339,8 +363,8 @@ export function formatSpaceCurrencyPriorityReport(report) {
     "",
     "Research-only. Existing simulator purchase policies are varied; no live purchase behavior or game economy is changed.",
     "",
-    "| Catalog | Profile | Purchase strategy | Dust expansion | Highest gem | Ruby min | Blocked min | Capacity | Space | Speed | Income | Tap | Coins earned | Coins spent | Ending coins | Dust generated | Dust spent | Post-cap spend |",
-    "| ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+    "| Catalog | Profile | Purchase strategy | Dust expansion | Furthest discovered | Highest gem on end board | Discovery min | Ruby min | Blocked min | Capacity | Space | Speed | Income | Tap | Coins earned | Coins spent | Ending coins | Dust generated | Dust spent | Post-cap spend |",
+    "| ---: | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
   ];
 
   for (const row of report.results) {
@@ -348,7 +372,9 @@ export function formatSpaceCurrencyPriorityReport(report) {
       + " | " + row.profile.key
       + " | " + row.strategy.label
       + " | " + row.expansion.id
-      + " | " + row.progression.highestGem
+      + " | " + row.progression.furthestDiscoveredGem
+      + " | " + row.progression.highestGemOnBoardAtEnd
+      + " | " + (row.progression.furthestDiscoveredMinute ?? "—")
       + " | " + (row.progression.firstRubyMinute ?? "—")
       + " | " + row.board.blockedFullMinutes
       + " | " + row.board.capacity
@@ -369,6 +395,7 @@ export function formatSpaceCurrencyPriorityReport(report) {
     "## Interpretation",
     "",
     "- Compare expansion candidates only with the no-expansion control for the same catalog, profile, and purchase strategy.",
+    "- Furthest discovered is derived from the ordered catalog and historical firstDiscoveryMinutes; highest gem on the end board is a separate end-state measure and can be lower.",
     "- The Space reserve holds back a fraction of the next paid Space-upgrade price from non-Space purchases; it is not a new wallet or a live feature.",
     "- Purchase cadence is the simulator's purchase-decision rate. The order decides which affordable upgrade is bought at each decision.",
     "- Per-upgrade purchase times and costs are retained in the JSON report, including purchases after Income and Speed are capped.",
