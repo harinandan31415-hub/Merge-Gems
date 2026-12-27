@@ -150,7 +150,7 @@ const PRESSURE_REFINE_002_REFERENCE = Object.freeze({
   ).policy
 });
 const NO_HYSTERESIS_REFERENCE = Object.freeze({
-  id: "stability-neither",
+  id: "no-hysteresis",
   label: "No hysteresis — 43.75% threshold",
   policy: makePolicy(
     "stability-neither",
