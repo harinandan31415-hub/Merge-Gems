@@ -285,28 +285,53 @@ export function calculateSpaceReserve(rules, spaceLevel, fraction) {
   return Number.isFinite(nextExpansionCost) ? Math.ceil(nextExpansionCost * fraction) : 0;
 }
 
+function validatePurchaseOrder(order, rules, label = "Purchase order") {
+  if (!Array.isArray(order)) throw new TypeError(label + " must be an array.");
+  if (new Set(order).size !== order.length) throw new RangeError(label + " cannot contain duplicate upgrades.");
+  if (order.some(id => !Object.hasOwn(rules.upgrades, id))) throw new RangeError(label + " contains an unknown upgrade.");
+  return [...order];
+}
+
 function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinute }, rules) {
   if (purchasePolicy !== null && (typeof purchasePolicy !== "object" || Array.isArray(purchasePolicy))) {
     throw new TypeError("Purchase policy must be an object or null.");
   }
-  const order = purchasePolicy?.order ?? purchaseOrder;
-  if (!Array.isArray(order)) throw new TypeError("Purchase order must be an array.");
-  if (new Set(order).size !== order.length) throw new RangeError("Purchase order cannot contain duplicate upgrades.");
-  if (order.some(id => !Object.hasOwn(rules.upgrades, id))) {
-    throw new RangeError("Purchase order contains an unknown upgrade.");
-  }
+  const order = validatePurchaseOrder(purchasePolicy?.order ?? purchaseOrder, rules);
   const reserveSpaceFraction = purchasePolicy?.reserveSpaceFraction ?? 0;
   if (!Number.isFinite(reserveSpaceFraction) || reserveSpaceFraction < 0 || reserveSpaceFraction > 1) {
     throw new RangeError("Space reserve fraction must be between 0 and 1.");
   }
   const rate = purchasePolicy?.purchasesPerMinute ?? purchasesPerMinute;
-  if (!Number.isFinite(rate) || rate < 0) {
-    throw new RangeError("Purchases per minute must be a non-negative finite number.");
+  if (!Number.isFinite(rate) || rate < 0) throw new RangeError("Purchases per minute must be a non-negative finite number.");
+  let adaptive = null;
+  if (purchasePolicy?.adaptive !== undefined && purchasePolicy.adaptive !== null) {
+    const config = purchasePolicy.adaptive;
+    if (typeof config !== "object" || Array.isArray(config)) throw new TypeError("Adaptive purchase settings must be an object.");
+    const occupancyThreshold = config.occupancyThreshold;
+    if (!Number.isFinite(occupancyThreshold) || occupancyThreshold <= 0 || occupancyThreshold > 1) {
+      throw new RangeError("Adaptive occupancy threshold must be greater than 0 and no greater than 1.");
+    }
+    adaptive = {
+      occupancyThreshold,
+      highPressureOrder: validatePurchaseOrder(config.highPressureOrder, rules, "High-pressure purchase order")
+    };
   }
+  return { order, reserveSpaceFraction, purchasesPerMinute: rate, adaptive };
+}
+
+export function selectPurchasePolicyOrder(state, policy) {
+  if (!state || !Array.isArray(state.cells) || !(state.capacity > 0)) {
+    throw new TypeError("Purchase-order selection requires board cells and positive capacity.");
+  }
+  if (!policy || !Array.isArray(policy.order)) throw new TypeError("A resolved purchase policy is required.");
+  const occupancyRatio = state.cells.length / state.capacity;
+  if (!policy.adaptive) return { order: policy.order, mode: "fixed", occupancyRatio };
+  const boardBlocked = isFull(state) && !hasMergeablePair(state);
+  const highPressure = occupancyRatio + 1e-9 >= policy.adaptive.occupancyThreshold || boardBlocked;
   return {
-    order: [...order],
-    reserveSpaceFraction,
-    purchasesPerMinute: rate
+    order: highPressure ? policy.adaptive.highPressureOrder : policy.order,
+    mode: highPressure ? "high-pressure" : "normal",
+    occupancyRatio
   };
 }
 
@@ -315,7 +340,8 @@ function buyAccordingToPolicy(state, rules, policy) {
   state.purchaseFraction = (state.purchaseFraction ?? 0) + policy.purchasesPerMinute / 60;
   if (state.purchaseFraction < 1) return;
   state.purchaseFraction -= Math.floor(state.purchaseFraction);
-  for (const id of policy.order) {
+  const decision = selectPurchasePolicyOrder(state, policy);
+  for (const id of decision.order) {
     const cost = upgradeCost(rules, id, state.upgradeLevels[id] ?? 0);
     if (!Number.isFinite(cost)) continue;
     const reserveForSpace = id === "space"
@@ -326,8 +352,12 @@ function buyAccordingToPolicy(state, rules, policy) {
       continue;
     }
     if (purchaseUpgrade(state, rules, id)) {
-      if (reserveForSpace > 0) {
-        state.purchaseEvents[state.purchaseEvents.length - 1].reservedForSpaceCoins = reserveForSpace;
+      const event = state.purchaseEvents[state.purchaseEvents.length - 1];
+      if (reserveForSpace > 0) event.reservedForSpaceCoins = reserveForSpace;
+      if (policy.adaptive) {
+        event.policyMode = decision.mode;
+        event.boardOccupancyRatioAtPurchase = round(decision.occupancyRatio, 3);
+        event.highPressureOverride = decision.mode === "high-pressure";
       }
       return;
     }
@@ -612,7 +642,13 @@ export function simulateScenario({
     purchasePolicy: resolvedPurchasePolicy.order.length ? {
       order: [...resolvedPurchasePolicy.order],
       reserveSpaceFraction: resolvedPurchasePolicy.reserveSpaceFraction,
-      purchasesPerMinute: resolvedPurchasePolicy.purchasesPerMinute
+      purchasesPerMinute: resolvedPurchasePolicy.purchasesPerMinute,
+      ...(resolvedPurchasePolicy.adaptive ? {
+        adaptive: {
+          occupancyThreshold: resolvedPurchasePolicy.adaptive.occupancyThreshold,
+          highPressureOrder: [...resolvedPurchasePolicy.adaptive.highPressureOrder]
+        }
+      } : {})
     } : null,
     purchasePolicyReserveSkips: state.purchasePolicyReserveSkips,
     finalGemCounts,

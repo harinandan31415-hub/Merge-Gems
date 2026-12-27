@@ -1,3 +1,10 @@
+## 2026-12-27 — Adaptive board-pressure-aware purchase strategies
+
+- Extended simulator purchase policies with a deterministic occupancy-threshold switch between a normal order and a workbench-first high-pressure order. A completely full board without a mergeable pair activates pressure mode even at a 100% threshold.
+- Adaptive purchase events record the active priority mode and board occupancy ratio; fixed-policy event sequences remain backward-compatible.
+- Added a separate 48-candidate adaptive optimizer covering normal order, pressure order, occupancy threshold, and workbench reserve. It compares the current control with fixed policy-037 and uses timing only as a tie-breaker; a recommendation is blocked by any quality-score regression.
+- Added simulator and optimizer tests, CI execution and artifact upload, and research documentation. The live economy and game purchase behaviour remain unchanged.
+
 ## 2026-12-27 — Profile-aware upgrade eligibility and spending efficiency
 
 - Reviewed the first complete 72-policy CI artifact. It showed that the existing fixed-priority control buys all 13 generator-tap levels even for profiles that never use generator taps; the first score version did not account for that opportunity cost.

@@ -358,3 +358,74 @@ test("purchase policies reject duplicate, unknown, and invalid reserve settings"
     purchasePolicy: { order: ["space"], reserveSpaceFraction: -0.1 }
   }), /between 0 and 1/);
 });
+
+
+test("adaptive purchase priorities switch at the configured occupancy threshold", async () => {
+  const { selectPurchasePolicyOrder } = await import("./economy-sim.mjs");
+  const policy = {
+    order: ["income", "speed", "space", "tap"],
+    adaptive: { occupancyThreshold: 0.75, highPressureOrder: ["space", "income", "speed", "tap"] }
+  };
+  const lowPressure = { capacity: 8, cells: Array.from({ length: 5 }, () => ({ type: "quartz" })) };
+  const atThreshold = { capacity: 8, cells: Array.from({ length: 6 }, () => ({ type: "quartz" })) };
+  assert.equal(selectPurchasePolicyOrder(lowPressure, policy).mode, "normal");
+  assert.deepEqual(selectPurchasePolicyOrder(lowPressure, policy).order, policy.order);
+  assert.equal(selectPurchasePolicyOrder(atThreshold, policy).mode, "high-pressure");
+  assert.deepEqual(selectPurchasePolicyOrder(atThreshold, policy).order, policy.adaptive.highPressureOrder);
+  assert.equal(selectPurchasePolicyOrder(atThreshold, policy).occupancyRatio, 0.75);
+});
+
+test("a completely full board without a mergeable pair triggers high-pressure purchasing at a 100% threshold", async () => {
+  const { selectPurchasePolicyOrder } = await import("./economy-sim.mjs");
+  const { GEMS } = await import("../src/js/data/gems.js");
+  const policy = {
+    order: ["income", "speed", "space", "tap"],
+    adaptive: { occupancyThreshold: 1, highPressureOrder: ["space", "income", "speed", "tap"] }
+  };
+  const state = { capacity: 8, cells: GEMS.slice(0, 8).map(gem => ({ type: gem.id })) };
+  const decision = selectPurchasePolicyOrder(state, policy);
+  assert.equal(decision.mode, "high-pressure");
+  assert.deepEqual(decision.order, policy.adaptive.highPressureOrder);
+  assert.equal(decision.occupancyRatio, 1);
+});
+
+test("adaptive purchase settings reject invalid thresholds and malformed priority orders", () => {
+  assert.throws(() => simulateScenario({
+    hours: 0.1,
+    purchasePolicy: {
+      order: ["income", "speed", "space", "tap"],
+      adaptive: { occupancyThreshold: 0, highPressureOrder: ["space"] }
+    }
+  }), /occupancy threshold/);
+  assert.throws(() => simulateScenario({
+    hours: 0.1,
+    purchasePolicy: {
+      order: ["income", "speed", "space", "tap"],
+      adaptive: { occupancyThreshold: 0.75, highPressureOrder: ["space", "space"] }
+    }
+  }), /duplicate upgrades/);
+  assert.throws(() => simulateScenario({
+    hours: 0.1,
+    purchasePolicy: {
+      order: ["income", "speed", "space", "tap"],
+      adaptive: { occupancyThreshold: 0.75, highPressureOrder: ["unknown"] }
+    }
+  }), /unknown upgrade/);
+});
+
+test("adaptive policy metadata is exposed without changing economy rules", () => {
+  const result = simulateScenario({
+    hours: 0.1,
+    activity: "continuous",
+    purchasePolicy: {
+      order: ["income", "space", "speed", "tap"],
+      reserveSpaceFraction: 0.5,
+      adaptive: { occupancyThreshold: 0.875, highPressureOrder: ["space", "income", "speed", "tap"] }
+    }
+  });
+  assert.deepEqual(result.purchasePolicy.adaptive, {
+    occupancyThreshold: 0.875,
+    highPressureOrder: ["space", "income", "speed", "tap"]
+  });
+  assert.equal(CURRENT_RULES.upgrades.space.baseCost, 10_000);
+});

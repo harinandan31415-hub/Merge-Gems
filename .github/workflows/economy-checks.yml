@@ -32,7 +32,7 @@ jobs:
           chrome-version: stable
 
       - name: Run economy, optimizer, and long-horizon unit tests
-        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs tools/economy-long-horizon.test.mjs tools/economy-policy-optimize.test.mjs
+        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs tools/economy-long-horizon.test.mjs tools/economy-policy-optimize.test.mjs tools/economy-adaptive-policy-optimize.test.mjs
 
       - name: Reproduce baseline and sensitivity targets
         run: |
@@ -88,5 +88,16 @@ jobs:
         with:
           name: merge-gems-purchase-policy
           path: ${{ runner.temp }}/merge-gems-purchase-policy.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Optimize adaptive purchase strategies
+        run: node tools/economy-adaptive-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 3 --out "$RUNNER_TEMP/merge-gems-adaptive-purchase-policy.json"
+
+      - name: Upload adaptive purchase-policy evaluation
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-gems-adaptive-purchase-policy
+          path: ${{ runner.temp }}/merge-gems-adaptive-purchase-policy.json
           if-no-files-found: error
           retention-days: 14

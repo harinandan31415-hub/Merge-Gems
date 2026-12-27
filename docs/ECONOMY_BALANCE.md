@@ -219,3 +219,14 @@ The strategy score is separate from economy-configuration compliance. It combine
 The JSON report includes the immutable economy fingerprint, exact purchase events and times, reserve skips, first expansion and Ruby timings, discovery timelines, eligible upgrade IDs, upgrade levels, first profile-relevant-upgrades-maxed time, separate all-game-upgrades-maxed time, last purchase time, stop reason, progression after maxing, currency flows, irrelevant spend, purchase efficiency, board-lock diagnostics, checkpoints, and the best policy observed for each activity profile. Candidate policies stop buying once all profile-relevant upgrades reach their existing caps; in a no-tap profile, tap remains explicitly ineligible rather than being falsely reported as unfinished progression. The control still records the current live purchase policy unchanged. No upgrade can be bought beyond its hard cap, and the live game's policy is not modified.
 
 The current per-profile fixed-priority policies are retained as the control. A better-scoring policy is a research recommendation only; neither the optimizer nor CI applies it to the live game's economy or purchase behaviour.
+
+
+## Adaptive, board-pressure-aware purchase strategies
+
+The adaptive optimizer extends fixed purchase priorities with a state-aware switch between two orderings. It uses the normal priority order while occupied cells remain below a configured fraction of unlocked capacity. At or above that threshold, it switches to a capacity-first, high-pressure order. A completely full board without a mergeable pair activates the pressure order even when the configured threshold is 100%. Because the threshold is relative to current capacity, it remains meaningful after expansions.
+
+The deterministic search evaluates 48 bounded policies: two normal orders, two workbench-first pressure orders, four occupancy thresholds (62.5%, 75%, 87.5%, and 100%), and three expansion-reserve fractions (0%, 50%, and 100%). The coarse search uses the same six purchase-enabled profiles as the fixed-policy optimizer; the strongest candidates receive a 30-day evaluation across eight profiles.
+
+Each adaptive purchase event records the active mode and the board occupancy ratio at purchase. The report compares progression quality and first-expansion/Ruby timing against policy-037, the strongest fixed-policy reference from the previous search. Timing is used only as a tie-breaker. An adaptive policy cannot be recommended if its final robust multi-profile quality score is lower than policy-037, even if its timing is faster.
+
+The adaptive policy changes only simulator purchase ordering. It does not change board rules, crate generation, upgrade costs/effects, passive income, or the live game's purchase behaviour. A recommendation is not automatically applied.

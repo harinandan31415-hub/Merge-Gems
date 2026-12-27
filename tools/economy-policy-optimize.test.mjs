@@ -179,3 +179,20 @@ test("profile-relevant max levels produce an explicit stop time without pretendi
   assert.ok(result.purchases.postMaxWindowMinutes > 0);
   assert.ok(result.purchases.events.every(event => event.upgrade !== "tap"));
 });
+
+
+test("profile-aware adaptive purchase orders filter tap for a player who never taps", () => {
+  const profile = LONG_HORIZON_PROFILES.find(item => item.key === "dailyBuyer");
+  const result = evaluatePurchasePolicyProfile(profile, {
+    id: "adaptive-no-tap",
+    order: ["income", "speed", "space", "tap"],
+    reserveSpaceFraction: 0,
+    adaptive: {
+      occupancyThreshold: 0.75,
+      highPressureOrder: ["space", "income", "speed", "tap"]
+    }
+  }, { days: 1 });
+  assert.deepEqual(result.purchases.policy.order, ["income", "speed", "space"]);
+  assert.deepEqual(result.purchases.policy.adaptive.highPressureOrder, ["space", "income", "speed"]);
+  assert.equal(result.purchases.upgradeLevels.tap, 0);
+});

@@ -215,7 +215,14 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
     scenario.purchasePolicy = {
       order: validateOrder(policy.order).filter(id => eligibleUpgradeIds.includes(id)),
       reserveSpaceFraction: policy.reserveSpaceFraction ?? 0,
-      purchasesPerMinute: profile.purchasesPerMinute ?? 1
+      purchasesPerMinute: profile.purchasesPerMinute ?? 1,
+      ...(policy.adaptive ? {
+        adaptive: {
+          occupancyThreshold: policy.adaptive.occupancyThreshold,
+          highPressureOrder: validateOrder(policy.adaptive.highPressureOrder)
+            .filter(id => eligibleUpgradeIds.includes(id))
+        }
+      } : {})
     };
   }
 
@@ -337,7 +344,13 @@ function evaluatePolicy(policy, profiles, { rules, days, coarse }) {
     label: policy?.label ?? "Current per-profile fixed purchase priorities",
     policy: policy ? {
       order: policy.order.slice(),
-      reserveSpaceFraction: policy.reserveSpaceFraction
+      reserveSpaceFraction: policy.reserveSpaceFraction,
+      ...(policy.adaptive ? {
+        adaptive: {
+          occupancyThreshold: policy.adaptive.occupancyThreshold,
+          highPressureOrder: policy.adaptive.highPressureOrder.slice()
+        }
+      } : {})
     } : null,
     ...aggregate,
     profileResults
