@@ -12,12 +12,56 @@
  */
 import { GEMS, STARTING_GEM } from "../src/js/data/gems.js";
 import { ECONOMY, UPGRADES } from "../src/js/data/economy.js";
-import { calculateIncome, buyUpgrade as applyUpgrade, getNextGemId, getUpgradeCost, hasMergeablePair as boardHasMergeablePair } from "../src/js/core/economy.js";
+import { buyUpgrade as applyUpgrade, getUpgradeCost } from "../src/js/core/economy.js";
 
 export const CURRENT_RULES = Object.freeze({ ...ECONOMY, upgrades: UPGRADES });
 
-const GEM_INDEX = new Map(GEMS.map((gem, index) => [gem.id, index]));
-const GEM_BY_ID = new Map(GEMS.map(gem => [gem.id, gem]));
+function createGemCatalog(gemDefinitions = GEMS, startingGem = STARTING_GEM) {
+  if (!Array.isArray(gemDefinitions) || gemDefinitions.length === 0) {
+    throw new TypeError("Gem definitions must be a non-empty array.");
+  }
+  const gemById = new Map();
+  for (const gem of gemDefinitions) {
+    if (!gem || typeof gem.id !== "string" || !gem.id
+      || typeof gem.name !== "string" || !gem.name
+      || !Number.isFinite(gem.coinsPerSecond) || gem.coinsPerSecond < 0
+      || !(gem.mergeInto === null || typeof gem.mergeInto === "string")) {
+      throw new TypeError("Every gem needs an id, name, finite non-negative income, and a merge target or null.");
+    }
+    if (gemById.has(gem.id)) throw new RangeError("Gem ids must be unique.");
+    gemById.set(gem.id, gem);
+  }
+  if (!gemById.has(startingGem)) throw new RangeError("The starting gem must exist in the gem catalog.");
+  for (const gem of gemDefinitions) {
+    if (gem.mergeInto !== null && !gemById.has(gem.mergeInto)) {
+      throw new RangeError("Unknown merge target for " + gem.id + ": " + gem.mergeInto);
+    }
+    const visited = new Set([gem.id]);
+    let next = gem.mergeInto;
+    while (next !== null) {
+      if (visited.has(next)) throw new RangeError("Gem merge progression must not contain cycles.");
+      visited.add(next);
+      next = gemById.get(next).mergeInto;
+    }
+  }
+  return {
+    gemDefinitions,
+    gemById,
+    gemIndex: new Map(gemDefinitions.map((gem, index) => [gem.id, index])),
+    startingGem
+  };
+}
+
+function catalogIncome(cells, multiplier, gemById) {
+  let total = 0;
+  for (const item of cells) {
+    if (!item || item.type === "crate") continue;
+    total += gemById.get(item.type)?.coinsPerSecond ?? 0;
+  }
+  return total * multiplier;
+}
+
+const DEFAULT_GEM_CATALOG = createGemCatalog();
 export const CHECKPOINT_MINUTES = Object.freeze([5, 15, 30, 60, 120, 240, 480, 1440, 4320, 10080, 20160, 43200]);
 const round = (value, digits = 2) => Number(value.toFixed(digits));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -26,28 +70,28 @@ export function upgradeCost(rules, id, level) {
   return getUpgradeCost(id, level, rules.upgrades);
 }
 
-export function boardIncome(cells, multiplier = 1) {
-  return calculateIncome(cells, multiplier);
+export function boardIncome(cells, multiplier = 1, gemDefinitions = GEMS) {
+  const catalog = createGemCatalog(gemDefinitions, gemDefinitions[0]?.id ?? STARTING_GEM);
+  return catalogIncome(cells, multiplier, catalog.gemById);
 }
 
-export function mergeAllPairs(cells) {
+export function mergeAllPairs(cells, gemDefinitions = GEMS) {
+  const catalog = createGemCatalog(gemDefinitions, gemDefinitions[0]?.id ?? STARTING_GEM);
   const board = cells.map(cell => cell ? { ...cell } : null);
   let merges = 0;
   let changed = true;
   while (changed) {
     changed = false;
-    for (let level = 0; level < GEMS.length - 1; level++) {
-      const id = GEMS[level].id;
+    for (const gem of catalog.gemDefinitions) {
+      if (!gem.mergeInto) continue;
       const pair = [];
       for (let index = 0; index < board.length; index++) {
-        if (board[index]?.type === id) pair.push(index);
+        if (board[index]?.type === gem.id) pair.push(index);
         if (pair.length === 2) break;
       }
       if (pair.length === 2) {
-        const nextGem = getNextGemId(id, id);
-        if (!nextGem) continue;
         board[pair[0]] = null;
-        board[pair[1]] = { type: nextGem };
+        board[pair[1]] = { type: gem.mergeInto };
         merges++;
         changed = true;
         break;
@@ -115,21 +159,30 @@ function isFull(state) {
   return state.cells.length >= state.capacity;
 }
 
-function hasMergeablePair(state) {
-  return boardHasMergeablePair(state.cells, { countCratesAsStartingGems: true });
+function hasMergeablePair(state, catalog = DEFAULT_GEM_CATALOG) {
+  const counts = new Map();
+  for (const item of state.cells) {
+    if (!item) continue;
+    const id = item.type === "crate" ? catalog.startingGem : item.type;
+    if (!catalog.gemById.get(id)?.mergeInto) continue;
+    const count = (counts.get(id) ?? 0) + 1;
+    if (count >= 2) return true;
+    counts.set(id, count);
+  }
+  return false;
 }
 
-function openAndMerge(state) {
+function openAndMerge(state, catalog) {
   let opened = 0;
   for (const cell of state.cells) {
     if (cell?.type === "crate") {
-      cell.type = STARTING_GEM;
+      cell.type = catalog.startingGem;
       opened++;
     }
   }
   state.cratesOpened += opened;
-  if (opened && !state.milestones[STARTING_GEM]) {
-    state.milestones[STARTING_GEM] = state.timeSeconds;
+  if (opened && !state.milestones[catalog.startingGem]) {
+    state.milestones[catalog.startingGem] = state.timeSeconds;
   }
   if (opened) {
     state.lastInteractionSecond = state.timeSeconds;
@@ -137,7 +190,7 @@ function openAndMerge(state) {
     state.lastProgressSecond = state.timeSeconds;
     state.lastProgressActiveSeconds = state.activeSeconds;
   }
-  const result = mergeAllPairs(state.cells);
+  const result = mergeAllPairs(state.cells, catalog.gemDefinitions);
   state.cells = result.cells;
   state.merges += result.merges;
   state.dust += result.merges;
@@ -148,31 +201,31 @@ function openAndMerge(state) {
     state.lastProgressActiveSeconds = state.activeSeconds;
   }
   for (const cell of state.cells) {
-    const index = GEM_INDEX.get(cell.type);
+    const index = catalog.gemIndex.get(cell.type);
     if (index === undefined) continue;
     for (let level = 1; level <= index; level++) {
-      const id = GEMS[level].id;
+      const id = catalog.gemDefinitions[level].id;
       if (!state.milestones[id]) state.milestones[id] = state.timeSeconds;
     }
   }
 }
 
-function performBoardAction(state) {
+function performBoardAction(state, catalog) {
   // One simulated board click: open the oldest crate first; once no crates
   // remain, select a matching gem (first click) and merge it (second click).
   const crateIndex = state.cells.findIndex(cell => cell?.type === "crate");
   if (crateIndex >= 0) {
-    state.cells[crateIndex] = { type: STARTING_GEM };
+    state.cells[crateIndex] = { type: catalog.startingGem };
     state.cratesOpened++;
     state.selectedGem = null;
-    if (!state.milestones[STARTING_GEM]) state.milestones[STARTING_GEM] = state.timeSeconds;
+    if (!state.milestones[catalog.startingGem]) state.milestones[catalog.startingGem] = state.timeSeconds;
     state.lastBoardProgressSecond = state.timeSeconds;
     state.lastProgressSecond = state.timeSeconds;
     state.lastProgressActiveSeconds = state.activeSeconds;
     return "open";
   }
 
-  for (const gem of GEMS) {
+  for (const gem of catalog.gemDefinitions) {
     if (!gem.mergeInto) continue;
     const indices = [];
     for (let index = 0; index < state.cells.length; index++) {
@@ -191,9 +244,9 @@ function performBoardAction(state) {
     state.selectedGem = null;
     state.merges++;
     state.dust++;
-    const nextIndex = GEM_INDEX.get(gem.mergeInto);
+    const nextIndex = catalog.gemIndex.get(gem.mergeInto);
     for (let level = 1; level <= nextIndex; level++) {
-      const id = GEMS[level].id;
+      const id = catalog.gemDefinitions[level].id;
       if (!state.milestones[id]) state.milestones[id] = state.timeSeconds;
     }
     state.lastBoardProgressSecond = state.timeSeconds;
@@ -205,11 +258,11 @@ function performBoardAction(state) {
   return "none";
 }
 
-function spawnCrate(state, active) {
+function spawnCrate(state, active, catalog) {
   if (isFull(state)) return false;
   state.cells.push({ type: "crate" });
   state.cratesSpawned++;
-  if (active) openAndMerge(state);
+  if (active) openAndMerge(state, catalog);
   return true;
 }
 
@@ -380,7 +433,7 @@ function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinu
   };
 }
 
-export function selectPurchasePolicyOrder(state, policy, rules = CURRENT_RULES) {
+export function selectPurchasePolicyOrder(state, policy, rules = CURRENT_RULES, catalog = DEFAULT_GEM_CATALOG) {
   if (!state || !Array.isArray(state.cells) || !(state.capacity > 0)) {
     throw new TypeError("Purchase-order selection requires board cells and positive capacity.");
   }
@@ -390,7 +443,7 @@ export function selectPurchasePolicyOrder(state, policy, rules = CURRENT_RULES) 
 
   const adaptive = policy.adaptive;
   const context = policy.activityContext ?? {};
-  const boardBlocked = isFull(state) && !hasMergeablePair(state);
+  const boardBlocked = isFull(state) && !hasMergeablePair(state, catalog);
   const wasHighPressure = state.adaptivePolicyMode === "high-pressure";
   const pressureThreshold = adaptive.occupancyThreshold
     - (adaptive.contextual && wasHighPressure ? adaptive.occupancyHysteresis : 0);
@@ -473,12 +526,12 @@ export function selectPurchasePolicyOrder(state, policy, rules = CURRENT_RULES) 
   };
 }
 
-function buyAccordingToPolicy(state, rules, policy) {
+function buyAccordingToPolicy(state, rules, policy, catalog) {
   if (!policy.order.length || policy.purchasesPerMinute === 0) return;
   state.purchaseFraction = (state.purchaseFraction ?? 0) + policy.purchasesPerMinute / 60;
   if (state.purchaseFraction < 1) return;
   state.purchaseFraction -= Math.floor(state.purchaseFraction);
-  const decision = selectPurchasePolicyOrder(state, policy, rules);
+  const decision = selectPurchasePolicyOrder(state, policy, rules, catalog);
   for (const id of decision.order) {
     const cost = upgradeCost(rules, id, state.upgradeLevels[id] ?? 0);
     if (!Number.isFinite(cost)) continue;
@@ -510,25 +563,25 @@ function buyAccordingToPolicy(state, rules, policy) {
   }
 }
 
-function recordCheckpoint(state, minute, rules) {
-  const gemCounts = Object.fromEntries(GEMS.map(gem => [gem.name, 0]));
+function recordCheckpoint(state, minute, rules, catalog) {
+  const gemCounts = Object.fromEntries(catalog.gemDefinitions.map(gem => [gem.name, 0]));
   for (const cell of state.cells) {
     if (cell?.type && cell.type !== "crate") {
-      const name = GEM_BY_ID.get(cell.type)?.name;
+      const name = catalog.gemById.get(cell.type)?.name;
       if (name) gemCounts[name]++;
     }
   }
   const highestGem = [...state.cells]
     .filter(cell => cell && cell.type !== "crate")
-    .map(cell => GEM_INDEX.get(cell.type))
+    .map(cell => catalog.gemIndex.get(cell.type))
     .reduce((best, value) => Math.max(best, value), -1);
   const elapsedHours = minute / 60;
   const firstDiscoveryMinutes = Object.fromEntries(
-    Object.entries(state.milestones).map(([id, seconds]) => [GEM_BY_ID.get(id).name, round(seconds / 60, 2)])
+    Object.entries(state.milestones).map(([id, seconds]) => [catalog.gemById.get(id).name, round(seconds / 60, 2)])
   );
   const discoveryTimeline = Object.entries(state.milestones)
     .map(([id, timeSeconds]) => ({
-      gem: GEM_BY_ID.get(id).name,
+      gem: catalog.gemById.get(id).name,
       timeSeconds,
       minute: round(timeSeconds / 60, 2),
       hours: round(timeSeconds / 3600, 4)
@@ -547,7 +600,7 @@ function recordCheckpoint(state, minute, rules) {
     elapsedDays: round(elapsedHours / 24, 4),
     crates: state.cratesSpawned,
     opened: state.cratesOpened,
-    highestGem: highestGem < 0 ? "None" : GEMS[highestGem].name,
+    highestGem: highestGem < 0 ? "None" : catalog.gemDefinitions[highestGem].name,
     occupied: state.cells.length,
     capacity: state.capacity,
     occupancyRatio: round(state.cells.length / state.capacity, 3),
@@ -557,7 +610,7 @@ function recordCheckpoint(state, minute, rules) {
     blockedFullMinutes: round(state.blockedFullSeconds / 60, 2),
     firstBlockedFullMinute: state.firstBlockedFullSecond === null ? null : round(state.firstBlockedFullSecond / 60, 2),
     maxBlockedFullStreakMinutes: round(state.maxBlockedFullStreakSeconds / 60, 2),
-    incomePerSecond: round(boardIncome(state.cells, state.incomeMultiplier), 3),
+    incomePerSecond: round(catalogIncome(state.cells, state.incomeMultiplier, catalog.gemById), 3),
     coins: round(state.coins),
     totalEarned: round(state.totalEarned),
     totalSpent: round(state.totalSpent),
@@ -597,7 +650,9 @@ export function simulateScenario({
   purchaseOrder = [],
   purchasePolicy = null,
   purchasesPerMinute = 1,
-  name = "scenario"
+  name = "scenario",
+  gemDefinitions = GEMS,
+  startingGem = STARTING_GEM
 } = {}) {
   if (!["continuous", "idle", "session"].includes(activity)) {
     throw new RangeError("Activity must be continuous, idle, or session.");
@@ -623,6 +678,7 @@ export function simulateScenario({
   const resolvedPurchasePolicy = resolvePurchasePolicy({
     purchaseOrder, purchasePolicy, purchasesPerMinute
   }, rules, { activity, weeklyActiveMinutes, tapsPerMinute });
+  const catalog = createGemCatalog(gemDefinitions, startingGem);
   const state = createScenarioState(rules);
   const duration = Math.max(1, Math.floor(hours * 60 * 60));
   const checkpointSeconds = new Map(CHECKPOINT_MINUTES.map(minute => [minute * 60, minute]));
@@ -637,7 +693,7 @@ export function simulateScenario({
     if (active && !previousActive) {
       state.sessionCount++;
       offlineBudget = 0;
-      if (interactionMode === "auto") openAndMerge(state);
+      if (interactionMode === "auto") openAndMerge(state, catalog);
       else state.selectedGem = null;
     }
 
@@ -647,7 +703,7 @@ export function simulateScenario({
     else if (offlineCanProcess) state.offlineProcessedSeconds++;
     else state.offlineCappedSeconds++;
     if (offlineCanProcess) {
-      const earned = boardIncome(state.cells, state.incomeMultiplier);
+      const earned = catalogIncome(state.cells, state.incomeMultiplier, catalog.gemById);
       state.coins += earned;
       state.totalEarned += earned;
       if (state.coins > state.peakCoins) {
@@ -663,7 +719,7 @@ export function simulateScenario({
         state.crateProgressMs += state.crateInterval * state.clickPower;
         if (state.crateProgressMs >= state.crateInterval) {
           state.crateProgressMs -= state.crateInterval;
-          spawnCrate(state, interactionMode === "auto");
+          spawnCrate(state, interactionMode === "auto", catalog);
         }
       }
       if (interactionMode === "manual" && actionsPerMinute > 0) {
@@ -671,14 +727,14 @@ export function simulateScenario({
         const actions = Math.floor(state.actionFraction + 1e-9);
         state.actionFraction -= actions;
         for (let action = 0; action < actions; action++) {
-          const result = performBoardAction(state);
+          const result = performBoardAction(state, catalog);
           if (result !== "none") {
             state.boardActions++;
             state.lastInteractionSecond = second;
           }
         }
       }
-      buyAccordingToPolicy(state, rules, resolvedPurchasePolicy);
+      buyAccordingToPolicy(state, rules, resolvedPurchasePolicy, catalog);
     }
 
     // Offline time elapses even when the board is full; full boards only pause crates.
@@ -687,13 +743,13 @@ export function simulateScenario({
       state.crateProgressMs += 1000;
       if (state.crateProgressMs >= state.crateInterval) {
         state.crateProgressMs -= state.crateInterval;
-        spawnCrate(state, active && interactionMode === "auto");
+        spawnCrate(state, active && interactionMode === "auto", catalog);
       }
     }
 
     if (isFull(state)) {
       state.boardFullSeconds++;
-      if (!hasMergeablePair(state)) {
+      if (!hasMergeablePair(state, catalog)) {
         state.blockedFullSeconds++;
         state.blockedFullStreakSeconds++;
         state.maxBlockedFullStreakSeconds = Math.max(state.maxBlockedFullStreakSeconds, state.blockedFullStreakSeconds);
@@ -712,20 +768,20 @@ export function simulateScenario({
     }
     if (state.incomeMultiplier > 1000) state.incomeMultiplierCapReached = true;
 
-    if (checkpointSeconds.has(second)) recordCheckpoint(state, checkpointSeconds.get(second), rules);
+    if (checkpointSeconds.has(second)) recordCheckpoint(state, checkpointSeconds.get(second), rules, catalog);
     previousActive = active;
   }
 
-  const finalGemCounts = Object.fromEntries(GEMS.map(gem => [gem.name, 0]));
+  const finalGemCounts = Object.fromEntries(catalog.gemDefinitions.map(gem => [gem.name, 0]));
   for (const cell of state.cells) {
     if (cell?.type && cell.type !== "crate") {
-      const name = GEM_BY_ID.get(cell.type)?.name;
+      const name = catalog.gemById.get(cell.type)?.name;
       if (name) finalGemCounts[name]++;
     }
   }
   const highestGem = [...state.cells]
     .filter(cell => cell && cell.type !== "crate")
-    .map(cell => GEM_INDEX.get(cell.type))
+    .map(cell => catalog.gemIndex.get(cell.type))
     .reduce((best, value) => Math.max(best, value), -1);
 
   return {
@@ -752,12 +808,12 @@ export function simulateScenario({
     interactionMode,
     actionsPerMinute: interactionMode === "manual" ? actionsPerMinute : null,
     boardActions: state.boardActions,
-    highestGem: highestGem < 0 ? "None" : GEMS[highestGem].name,
-    firstDiscoveryMinutes: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [GEM_BY_ID.get(id).name, round(seconds / 60, 2)])),
-    firstDiscoverySeconds: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [GEM_BY_ID.get(id).name, seconds])),
+    highestGem: highestGem < 0 ? "None" : catalog.gemDefinitions[highestGem].name,
+    firstDiscoveryMinutes: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [catalog.gemById.get(id).name, round(seconds / 60, 2)])),
+    firstDiscoverySeconds: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [catalog.gemById.get(id).name, seconds])),
     discoveryTimeline: Object.entries(state.milestones)
       .map(([id, timeSeconds]) => ({
-        gem: GEM_BY_ID.get(id).name,
+        gem: catalog.gemById.get(id).name,
         timeSeconds,
         minute: round(timeSeconds / 60, 2),
         hours: round(timeSeconds / 3600, 4)
@@ -774,7 +830,7 @@ export function simulateScenario({
     blockedFullMinutes: round(state.blockedFullSeconds / 60, 2),
     firstBlockedFullMinute: state.firstBlockedFullSecond === null ? null : round(state.firstBlockedFullSecond / 60, 2),
     maxBlockedFullStreakMinutes: round(state.maxBlockedFullStreakSeconds / 60, 2),
-    incomePerSecond: round(boardIncome(state.cells, state.incomeMultiplier), 3),
+    incomePerSecond: round(catalogIncome(state.cells, state.incomeMultiplier, catalog.gemById), 3),
     coins: Number.isFinite(state.coins) ? round(state.coins) : String(state.coins),
     peakCoins: Number.isFinite(state.peakCoins) ? round(state.peakCoins) : String(state.peakCoins),
     peakCoinsAtSecond: state.peakCoinsAtSecond,
