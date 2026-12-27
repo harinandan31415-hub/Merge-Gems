@@ -46,7 +46,7 @@ test("Dust expansion report is deterministic, preserves gems, and compares every
   for (const candidate of first.candidates) {
     assert.deepEqual(Object.keys(candidate.profiles), options.profileKeys);
     for (const profile of Object.values(candidate.profiles)) {
-      assert.ok(profile.board.capacity >= profile.board.capacity);
+      assert.ok(profile.board.capacity >= 8);
       assert.ok(profile.board.capacity <= profile.board.maximumCapacity);
       assert.equal(profile.dust.recycledGems, 0);
     }
