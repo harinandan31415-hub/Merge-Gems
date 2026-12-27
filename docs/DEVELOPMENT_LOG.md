@@ -1,10 +1,11 @@
 ## 2026-12-27 — Switch-stabilized adaptive pressure refinement
 
-- The first eight threshold/order candidates preserved adaptive-013's 17,305.50-minute Ruby timing only with the original order, but the maximum profile switch rate remained 6.054%. Lower thresholds increased the maximum switch rate to 6.54%–7.512%; the alternate order delayed daily extended-buyer Ruby by about 23.9 hours.
-- Expanded the refinement to 16 candidates by testing the same four thresholds and two pressure orders with either no extra stability controls or 6.25pp hysteresis plus a three-purchase hold.
-- The first stabilized report found original-order candidates with 950.22 quality, unchanged daily extended-buyer Ruby timing (17,305.50 minutes), and 3.333% maximum profile switching. The raw top-ranked candidate used the alternate order, reduced switching slightly further (2.512%), but delayed daily Ruby by about 23.9 hours and failed the timing guard.
-- Fixed candidate selection so policies passing every hard eligibility gate rank ahead of faster-switching but timing-regressing policies. Added comparator and report-selection regression tests.
-- Recommendations require aggregate/profile score non-regression, no measured expansion/Ruby timing regression, ≤5% mode switching in every profile, and meaningful quality/timing/stability improvement. Research only; no game economy or live purchase settings changed.
+- The eight-candidate threshold/order sweep showed that lowering pressure thresholds alone did not improve daily extended-buyer Ruby timing and increased switching. The alternate pressure order delayed Ruby by about 23.9 hours.
+- Expanded the refinement to 16 policies: four occupancy thresholds, two capacity-first pressure orders, and either responsive behaviour or 6.25 percentage-point hysteresis with a three-purchase-decision hold. Every policy was evaluated for 30 days across all eight purchase profiles.
+- The corrected evaluation recommends research candidate pressure-refine-002: 43.75% pressure threshold; space → speed → income → tap pressure order; 6.25 percentage-point hysteresis; three-decision minimum hold; no expansion reserve.
+- It ties fixed-policy-037 and adaptive-013 at 950.22/1000, preserves every measured expansion/Ruby timing, and reduces the maximum profile switch rate from 6.054% to 3.333% (a 2.721 percentage-point reduction). Four candidates passed all recommendation gates.
+- Fixed candidate ordering to rank policies passing every hard score/timing/switch gate ahead of candidates that fail timing. Added regression tests for the previously observed ranking failure.
+- Final full CI for the implementation/ranking-fix commit passed: 76/76 tests, 9/9 sensitivity candidates, 28/28 browser checks, and all economy/strategy optimizers and artifact uploads. The recommendation remains research-only; no game-economy values or live purchase settings changed.
 
 ## 2026-12-27 — Switch-stabilized adaptive pressure refinement
 
