@@ -75,7 +75,8 @@ test("profile evaluator preserves the current control and applies the same econo
     reserveSpaceFraction: 0.5
   }, { days: 1 });
   assert.equal(control.profile.key, "dailyBuyer");
-  assert.equal(control.purchases.policy, null);
+  assert.deepEqual(control.purchases.policy.order, profile.purchaseOrder);
+  assert.equal(control.purchases.policy.reserveSpaceFraction, 0);
   assert.equal(candidate.purchases.policy.reserveSpaceFraction, 0.5);
   assert.equal(candidate.safety.nonFiniteDetected, false);
   assert.ok(candidate.purchases.events.every(event => Number.isInteger(event.timeSeconds)));
