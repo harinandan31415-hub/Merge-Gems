@@ -170,3 +170,12 @@
 - The expanded population included weekday-only, twice-weekly/slow-purchase, 60-minute daily-session, and 300-taps/minute tap-assisted stress profiles; calendar profiles ran 30 days and established continuous profiles retained their 24-hour horizons.
 - Five of nine candidates passed all score, timing, per-profile switching, 5% ceiling, and meaningful-stability gates. The central 43.75% / 6.25pp hysteresis-only policy scored 949/1,000 (worst profile 910), with 4.667% maximum switching versus 7.865% with no hysteresis.
 - The central policy and adjacent settings on both sensitivity axes passed, confirming local robustness. It remains a research-only recommendation; no live economy settings or player-facing behaviour changed.
+
+
+## 2026-12-27 — Post-Ruby progression research harness
+
+- Extended the deterministic economy simulator to accept an optional research gem catalog while preserving the default live ten-gem catalog and existing simulation defaults.
+- Added a post-Ruby content-depth experiment comparing the current chain with +2, +4, and +6 provisional merge tiers across ten casual, regular, intensive, and automated activity profiles.
+- Added deterministic tests for catalog validation, doubled-income merge progression, original discovery-time preservation, and no mutation of live gem/economy data.
+- Added the research test and a 30-day JSON artifact to the `v1-next` CI workflow.
+- The research uses placeholders only. No game economy settings, live gem definitions, player-facing behaviour, or save data were changed.

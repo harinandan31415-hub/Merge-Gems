@@ -346,3 +346,27 @@ Five of nine candidates passed all hard and meaningful-stability gates. The cent
 For the central policy, the per-profile switch rates (no hysteresis → hysteresis-only) were: dailyBuyer 6.000% → 4.667%; dailyBuyer15 2.000% → 1.111%; dailyBuyer30 0.556% → 0.111%; threeDayBuyer 4.615% → 2.564%; weekendBuyer 2.917% → 1.250%; manualBuyer 2.280% → 0.567%; autoBuyer 6.540% → 3.299%; autoTapBuyer 3.160% → 1.447%; weekdayBuyer 2.652% → 1.894%; twiceWeeklyBuyer 7.865% → 1.124%; dailyLongSessionBuyer 0.278% → 0.056%; tapStressSessionBuyer 5.000% → 4.333%.
 
 The report records `economyConfigurationOptimized: false` and `liveEconomyMutated: false`. No game economy values, live purchase settings, or player-facing behaviours were changed.
+
+
+## Post-Ruby progression-extension research
+
+The current Ruby-era no-pair ceiling is a content-depth problem. The progression research runner evaluates a simulator-only continuation of Ruby by +2, +4, or +6 provisional gem tiers, against the current ten-gem chain as a zero-extension control.
+
+Run:
+
+    node tools/economy-progression-research.mjs --days 30
+
+The experiment reuses the economy simulator's crate, merge, income, upgrade, offline-cap, board-capacity, and manual/automatic interaction mechanics. It evaluates ten activity profiles: 5-minute casual play, 5-, 15-, and 30-minute daily buyers, three-day and weekend buyers, continuous manual buying, auto-handler buying, tap-assisted auto handling, and high-input stress. Each candidate is measured over the same horizons and activity assumptions.
+
+Only research gem definitions are extended. The 16-cell board, prices, upgrade limits, crate rate, income multiplier, purchase orders, save schema, and browser UI are held fixed. Post-Ruby gem names are placeholders for simulation; no Encyclopedia facts, icons, artwork, or live gem records are added. The model doubles income at each added merge exactly as the existing chain does, preserving the current merge-income invariant.
+
+The report records first-discovery timestamps, how many added tiers each profile reaches, board-lock duration and classification, currency flow, unchanged pre-Ruby timing checks, and a fixed economy fingerprint. The CI job uploads the full JSON report as `merge-gems-progression-research`.
+
+Interpretation must remain separated by bottleneck:
+
+- Additional tiers can extend the content horizon for profiles that reach Ruby.
+- They do not solve below-capacity recoverable stalls among casual players who have not reached Ruby.
+- They do not prove that +6 is sufficient for long-term play; the experiment measures only the tested 30-day profile horizons.
+- A promising content depth still needs player-facing design review, gemstone-fact review, UI work, save compatibility review, and separate browser QA before implementation.
+
+All candidates are research-only. The experiment does not mutate live game data or recommend a live rule change automatically.

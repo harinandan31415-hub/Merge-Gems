@@ -61,6 +61,9 @@ node tools/economy-contextual-policy-optimize.mjs --coarse-days 7 --days 30 --fi
 # Run economy and save-migration regression tests
 node --test tools/economy-sim.test.mjs
 
+# Run research-only post-Ruby content-depth comparisons
+node tools/economy-progression-research.mjs --days 30
+
 # Run real-UI Chromium checks at desktop and mobile viewports
 node tools/browser-qa.mjs
 ```
