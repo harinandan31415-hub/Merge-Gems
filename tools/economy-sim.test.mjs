@@ -11,7 +11,7 @@ import {
   inferUpgradeLevels,
   normalizeSavedIncomeMultiplier
 } from "../src/js/core/economy.js";
-import { mergeAllPairs, simulateScenario, runSensitivitySweep } from "./economy-sim.mjs";
+import { CURRENT_RULES, mergeAllPairs, simulateScenario, runSensitivitySweep } from "./economy-sim.mjs";
 
 const close = (actual, expected, epsilon = 1e-10) => {
   assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} differs from ${expected}`);

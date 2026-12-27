@@ -52,12 +52,15 @@ export function generateAdaptivePurchasePolicies({
   normalOrders = ADAPTIVE_NORMAL_ORDERS,
   highPressureOrders = ADAPTIVE_HIGH_PRESSURE_ORDERS
 } = {}) {
-  for (const [name, values] of [["thresholds", thresholds], ["reserve fractions", reserveFractions]]) {
-    if (!Array.isArray(values) || values.some(value =>
-      !Number.isFinite(value) || value <= 0 || value > 1
-    )) {
-      throw new RangeError(name + " must contain finite values greater than 0 and no greater than 1.");
-    }
+  if (!Array.isArray(thresholds) || thresholds.some(value =>
+    !Number.isFinite(value) || value <= 0 || value > 1
+  )) {
+    throw new RangeError("thresholds must contain finite values greater than 0 and no greater than 1.");
+  }
+  if (!Array.isArray(reserveFractions) || reserveFractions.some(value =>
+    !Number.isFinite(value) || value < 0 || value > 1
+  )) {
+    throw new RangeError("reserve fractions must contain finite values from 0 to 1.");
   }
   if (!Array.isArray(normalOrders) || !Array.isArray(highPressureOrders)) {
     throw new TypeError("Adaptive normal and high-pressure orders must be arrays.");
