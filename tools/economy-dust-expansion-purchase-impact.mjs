@@ -288,7 +288,7 @@ export function formatDustExpansionPurchaseImpactReport(report) {
   for (const row of report.results) {
     lines.push("| +" + row.extensionDepth
       + " | " + row.profile.key
-      + " | " + row.strategy.id
+      + " | " + row.strategy.label
       + " | " + row.expansion.id
       + " | " + row.progression.highestGem
       + " | " + row.board.blockedFullMinutes
