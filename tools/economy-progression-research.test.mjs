@@ -20,7 +20,7 @@ test("research catalogs extend Ruby by 0, 2, 4, or 6 valid doubled-income tiers"
     for (let index = 0; index < depth; index++) {
       const gem = catalog.gemDefinitions[GEMS.length + index];
       const previous = catalog.gemDefinitions[GEMS.length + index - 1] ?? GEMS[GEMS.length - 1];
-      assert.equal(gem.mergeInto, POST_RUBY_GEMS[index + 1]?.id ?? null);
+      assert.equal(gem.mergeInto, index + 1 < depth ? POST_RUBY_GEMS[index + 1].id : null);
       assert.equal(gem.coinsPerSecond, previous.coinsPerSecond * 2);
       assert.equal(gem.researchOnly, true);
     }
