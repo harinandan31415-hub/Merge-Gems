@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GEMS } from "../src/js/data/gems.js";
 import { ECONOMY } from "../src/js/data/economy.js";
-import { simulateScenario } from "./economy-sim.mjs";
+import { boardIncome, mergeAllPairs, simulateScenario } from "./economy-sim.mjs";
 import {
   POST_RUBY_GEMS,
   PROGRESSION_EXTENSION_DEPTHS,
@@ -25,6 +25,39 @@ test("research catalogs extend Ruby by 0, 2, 4, or 6 valid doubled-income tiers"
       assert.equal(gem.researchOnly, true);
     }
     assert.equal(catalog.gemDefinitions.at(-1).mergeInto, null);
+  }
+});
+
+test("extended gems preserve doubled-income merging and board-income accounting", () => {
+  const catalog = buildProgressionGemCatalog(2).gemDefinitions;
+  const ruby = catalog.find(gem => gem.id === "ruby");
+  const diamond = catalog.find(gem => gem.id === "diamond");
+  const alexandrite = catalog.find(gem => gem.id === "alexandrite");
+  assert.equal(ruby.coinsPerSecond * 2, diamond.coinsPerSecond);
+  assert.equal(diamond.coinsPerSecond * 2, alexandrite.coinsPerSecond);
+  assert.equal(boardIncome([{ type: "diamond" }, { type: "alexandrite" }], 1, catalog),
+    diamond.coinsPerSecond + alexandrite.coinsPerSecond);
+  const merged = mergeAllPairs([{ type: "ruby" }, { type: "ruby" }], catalog);
+  assert.deepEqual(merged, { cells: [{ type: "diamond" }], merges: 1 });
+  assert.equal(boardIncome([{ type: "ruby" }, { type: "ruby" }]),
+    boardIncome([{ type: "ruby" }, { type: "ruby" }], 1, GEMS));
+});
+
+test("simulator rejects malformed research catalogs before advancing a scenario", () => {
+  const invalidCatalogs = [
+    [{ id: "quartz", name: "Quartz", coinsPerSecond: 1, mergeInto: "missing" }],
+    [
+      { id: "quartz", name: "Quartz", coinsPerSecond: 1, mergeInto: "amethyst" },
+      { id: "amethyst", name: "Amethyst", coinsPerSecond: 2, mergeInto: "quartz" }
+    ],
+    [
+      { id: "quartz", name: "Quartz", coinsPerSecond: 1, mergeInto: null },
+      { id: "quartz", name: "Duplicate", coinsPerSecond: 1, mergeInto: null }
+    ],
+    [{ id: "quartz", name: "Quartz", coinsPerSecond: Infinity, mergeInto: null }]
+  ];
+  for (const gemDefinitions of invalidCatalogs) {
+    assert.throws(() => simulateScenario({ hours: 0.01, gemDefinitions }));
   }
 });
 
