@@ -290,3 +290,21 @@ The raw report ranking initially chose an alternate pressure order with a slight
 The corrected 30-day report recommends candidate pressure-refine-002: 43.75% occupancy threshold, space → speed → income → tap pressure order, 6.25-percentage-point occupancy hysteresis, and a three-purchase-decision minimum hold. Its quality score is 950.22/1000, matching fixed-policy-037 and adaptive-013. All eight profile scores and every measured first-expansion/Ruby time avoid regression against the controls. Maximum profile mode-switch rate falls from 6.054% to 3.333%, a 2.721-percentage-point improvement. Four of the 16 candidates passed every gate.
 
 The first raw ranking had placed a different, faster-switching candidate first even though it delayed daily Ruby by about 23.9 hours. Candidate selection now ranks hard-gate-qualified strategies before candidates that fail profile timing, and a regression test protects that behaviour. The recommendation is research-only and is not applied to the live game. No economy values, purchase rules, or player-facing behaviour have been changed.
+
+
+### Hysteresis and minimum-hold ablation
+
+A follow-up controlled ablation isolated the two stabilization mechanisms at the already selected 43.75% occupancy threshold and the original normal/pressure purchase orders. It compared four variants: no added stabilization, 6.25-percentage-point hysteresis only, a three-purchase-decision minimum hold only, and both mechanisms together. All four candidates were evaluated for 30 simulated days across all eight purchase-enabled profiles. The current, fixed-policy-037, adaptive-013, and pressure-refine-002 controls were evaluated on the same economy rules and horizon. The combined candidate was reused as the pressure-refine-002 control, giving 56 unique profile simulations.
+
+The aggregate quality score was 950.22/1,000 for every candidate and control except the current control (948.16); the worst-profile score was 910 for all four candidates, fixed-policy-037, adaptive-013, and pressure-refine-002. Every candidate passed aggregate and per-profile score guards against all four controls. Every measured first-expansion and Ruby timing matched the corresponding reference timings: the timing guard used fixed-policy-037, adaptive-013, and pressure-refine-002, while the current per-profile-priority control remained part of the score comparison. The eight-profile timing observations were unchanged across the four candidate variants.
+
+| Stabilization | Quality | Worst profile | Maximum profile switch rate | Reduction from neither | Hard guards |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Neither | 950.22 | 910 | 6.540% | — | Fails 5% switch limit |
+| Hysteresis only (6.25pp) | 950.22 | 910 | 4.667% | 1.873pp | Pass |
+| Minimum hold only (3 decisions) | 950.22 | 910 | 4.711% | 1.829pp | Pass |
+| Both mechanisms | 950.22 | 910 | 3.333% | 3.207pp | Pass |
+
+Both single-mechanism candidates also kept every individual profile's switch rate at or below the no-stabilizer rate and below the 5% ceiling. Each improved the worst-profile switch rate by more than the required one percentage point without changing any measured expansion or Ruby timing. Hysteresis-only was the preferred simplification: it had the lower maximum switch rate of the two single-mechanism options (4.667% versus 4.711%). Minimum hold alone also passed, so the evidence shows that neither mechanism is individually indispensable; one is sufficient. The combined mechanism produces a lower switch rate (3.333%) but its extra minimum-hold control is not needed to satisfy the stated guards.
+
+This result is a research recommendation only. Hysteresis-only replaces the combined pair in the proposed experimental policy, but no live gameplay economy, purchase configuration, or player-facing behaviour was changed. The simulator records `economyConfigurationOptimized: false` and `liveEconomyMutated: false`.

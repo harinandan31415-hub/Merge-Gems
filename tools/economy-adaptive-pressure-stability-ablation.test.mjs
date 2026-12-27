@@ -63,6 +63,7 @@ test("full-profile ablation report is deterministic, reuses pressure-refine-002,
   assert.deepEqual(first.evaluation.comparisonControls, [
     "current per-profile priorities", "fixed-policy-037", "adaptive-013", "pressure-refine-002"
   ]);
+  assert.deepEqual(first.evaluation.timingGuardControls, ["fixed-policy-037", "adaptive-013", "pressure-refine-002"]);
   const combined = first.candidates.find(candidate => candidate.id === "pressure-refine-002");
   assert.deepEqual(first.controls.pressureRefine002.profileResults, combined.final.profileResults);
   assert.equal(first.controls.pressureRefine002.qualityScore, combined.final.qualityScore);
@@ -77,7 +78,7 @@ test("full-profile ablation report is deterministic, reuses pressure-refine-002,
     assert.equal(typeof candidate.aggregateNoRegression, "boolean");
     assert.equal(typeof candidate.profileGuard.noRegression, "boolean");
     assert.equal(typeof candidate.timingNoRegression, "boolean");
-    assert.deepEqual(Object.keys(candidate.timing.byControl).sort(), ["adaptive-013", "pressure-refine-002"]);
+    assert.deepEqual(Object.keys(candidate.timing.byControl).sort(), ["adaptive-013", "fixed-policy-037", "pressure-refine-002"]);
     assert.equal(typeof candidate.switchLimitPassed, "boolean");
     assert.equal(typeof candidate.stability.meaningfulImprovement, "boolean");
     assert.equal(candidate.eligibleForRecommendation,

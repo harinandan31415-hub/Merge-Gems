@@ -146,3 +146,11 @@
 - Added purchase-enabled counterparts for the 15-/30-minute daily, Monday/Wednesday/Friday, and weekend schedules so session duration and purchase participation can be compared independently.
 - The 30-day live-control report shows no-buy profiles remain at eight cells because those scenarios intentionally never buy upgrades. Buyer profiles max all four upgrades; 15-minute daily play reaches Ruby, 30-minute daily play reaches the known content ceiling, three-day play reaches Sapphire, and weekend play reaches Emerald.
 - Recorded exact baseline balances, active session totals, purchase spend, progression classifications, and interpretation caveats in the economy balance documentation. The optimizer winner remains close to the live control, so no live economy values were changed.
+
+## 2026-12-27 — Adaptive pressure stabilization ablation
+
+- Added a deterministic four-way, 30-day ablation of no stabilization, 6.25-percentage-point occupancy hysteresis only, a three-purchase-decision minimum hold only, and both mechanisms at the fixed 43.75% pressure threshold and original purchase orders.
+- Evaluated all eight profiles and compared against current per-profile priorities, fixed-policy-037, adaptive-013, and pressure-refine-002. Reused the combined candidate as the pressure-refine-002 control for 56 unique profile simulations.
+- All four candidates scored 950.22 with a worst-profile score of 910; all score and measured timing guards passed for both single-mechanism variants. The no-stabilizer variant reached 6.540% maximum profile switching and failed the 5% ceiling.
+- Hysteresis-only reached 4.667% maximum switching (1.873pp better than no stabilization); minimum-hold-only reached 4.711% (1.829pp better). Both remained non-increasing in switch rate for every profile and preserved measured expansion/Ruby timing. The combined configuration reached 3.333%.
+- The experiment therefore supports a simpler research recommendation using hysteresis alone; minimum hold is not required for the measured guards. This is research-only: no live economy or player-facing purchase behaviour was changed.

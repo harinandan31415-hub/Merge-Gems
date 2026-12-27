@@ -288,7 +288,7 @@ export function createAdaptivePressureStabilityAblationReport({ rules = CURRENT_
     const profileGuard = compareProfileScoresAgainstControls(candidate.final, controlList);
     const bestControlScore = Math.max(...controlList.map(control => control.qualityScore));
     const aggregateNoRegression = candidate.final.qualityScore + EPSILON >= bestControlScore;
-    const timing = compareTimingsAgainstControls(candidate.final, [controls.adaptive013, controls.pressureRefine002]);
+    const timing = compareTimingsAgainstControls(candidate.final, [controls.fixedReference, controls.adaptive013, controls.pressureRefine002]);
     const stability = compareStabilityAgainstNeither(candidate.final, noStabilityCandidate.final);
     const switchLimitPassed = candidate.final.behaviour.withinSwitchLimit;
     const hardGuardsPassed = aggregateNoRegression && profileGuard.noRegression
@@ -324,7 +324,7 @@ export function createAdaptivePressureStabilityAblationReport({ rules = CURRENT_
       mechanismCount: qualifiedCandidates[0].mechanismCount,
       maxProfileModeSwitchRate: qualifiedCandidates[0].final.behaviour.maxProfileSwitchRate,
       switchRateReductionVsNeither: qualifiedCandidates[0].stability.maximumSwitchRateReduction,
-      basis: "30-day validation: aggregate and every profile score avoid regression against all four controls; every measured expansion/Ruby time avoids regression against every control; every profile switch rate stays at or below 5%; no profile switch rate increases versus the no-stabilizer candidate; maximum profile switch rate improves by at least one percentage point."
+      basis: "30-day validation: aggregate and every profile score avoid regression against all four controls; every measured expansion/Ruby time avoids regression against fixed-policy-037, adaptive-013, and pressure-refine-002; every profile switch rate stays at or below 5%; no profile switch rate increases versus the no-stabilizer candidate; maximum profile switch rate improves by at least one percentage point."
     }
     : null;
 
@@ -346,7 +346,7 @@ export function createAdaptivePressureStabilityAblationReport({ rules = CURRENT_
       finalProfileKeys: [...PURCHASE_POLICY_FINAL_PROFILE_KEYS],
       finalSimulationCount: (candidates.length + 3) * profiles.length,
       reusedCombinedCandidateAsPressureRefine002Control: true,
-      timingGuardControls: ["adaptive-013", "pressure-refine-002"],
+      timingGuardControls: ["fixed-policy-037", "adaptive-013", "pressure-refine-002"],
       comparisonControls: [
         "current per-profile priorities",
         "fixed-policy-037",
@@ -394,6 +394,7 @@ export function formatAdaptivePressureStabilityAblationReport(report) {
     "Horizon: " + report.evaluation.days + " days; profiles: " + report.evaluation.finalProfileKeys.length + ".",
     "Unique simulations: " + report.evaluation.finalSimulationCount + " (the both-mechanisms candidate is reused as pressure-refine-002 control).",
     "Fixed threshold/order: 43.75% | income → space → speed → tap / space → speed → income → tap.",
+    "Timing guard controls: fixed-policy-037, adaptive-013, and pressure-refine-002 (current control is included in score guards).",
     "",
     "| Candidate | Hysteresis | Minimum hold | Score | Worst profile | Max switch rate | Reduction vs neither | Score guard | Timing guard | Stability gain | Eligible |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |"
