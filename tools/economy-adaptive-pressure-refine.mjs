@@ -285,6 +285,12 @@ function compareEvaluations(left, right) {
   return left.id.localeCompare(right.id);
 }
 
+export function compareAdaptivePressureRefinementCandidates(left, right) {
+  const eligibilityOrder = Number(Boolean(right.eligibleForRecommendation))
+    - Number(Boolean(left.eligibleForRecommendation));
+  return eligibilityOrder || compareEvaluations(left.final, right.final);
+}
+
 export function createAdaptivePressureRefinementReport({
   rules = CURRENT_RULES,
   days = 30,
@@ -306,6 +312,21 @@ export function createAdaptivePressureRefinementReport({
     const final = evaluatePolicy(policy, profiles, rules, days);
     const timing = compareProfileTimings(adaptive013, final);
     const profileGuard = evaluateProfileScoreGuards(final, controls);
+    const qualityImprovement = round(final.qualityScore - adaptive013.qualityScore, 2);
+    const aggregateNoRegression = final.qualityScore + 1e-9
+      >= Math.max(fixed.qualityScore, adaptive013.qualityScore);
+    const switchRateImprovement = adaptive013.behaviour.maxProfileSwitchRate
+      - final.behaviour.maxProfileSwitchRate;
+    const meaningfulImprovement = qualityImprovement >= 0.1
+      || timing.robustGain >= 0.005
+      || switchRateImprovement >= ADAPTIVE_PRESSURE_REFINEMENT_MIN_SWITCH_RATE_GAIN;
+    const switchLimitPassed = final.behaviour.withinSwitchLimit;
+    const timingNoRegression = timing.noRegression;
+    const eligibleForRecommendation = aggregateNoRegression
+      && profileGuard.noRegression
+      && switchLimitPassed
+      && timingNoRegression
+      && meaningfulImprovement;
     return {
       id: policy.id,
       label: policy.label,
@@ -315,12 +336,17 @@ export function createAdaptivePressureRefinementReport({
         timing
       },
       profileGuard,
-      switchLimitPassed: final.behaviour.withinSwitchLimit,
-      timingNoRegression: timing.noRegression
+      aggregateNoRegression,
+      switchLimitPassed,
+      timingNoRegression,
+      switchRateImprovement: round(switchRateImprovement),
+      meaningfulImprovement,
+      eligibleForRecommendation
     };
-  }).sort((left, right) => compareEvaluations(left.final, right.final));
+  }).sort(compareAdaptivePressureRefinementCandidates);
 
-  const best = candidates[0] ?? null;
+  const qualifiedCandidateCount = candidates.filter(item => item.eligibleForRecommendation).length;
+  const best = candidates.find(item => item.eligibleForRecommendation) ?? candidates[0] ?? null;
   const qualityDelta = best ? round(best.final.qualityScore - adaptive013.qualityScore, 2) : null;
   const aggregateNoRegression = Boolean(best
     && best.final.qualityScore + 1e-9 >= Math.max(fixed.qualityScore, adaptive013.qualityScore));
@@ -396,6 +422,8 @@ export function createAdaptivePressureRefinementReport({
       finalProfileKeys: [...PURCHASE_POLICY_FINAL_PROFILE_KEYS],
       controlCount: 3,
       finalSimulationCount: (policies.length + 3) * profiles.length,
+      qualifiedCandidateCount,
+      candidateRanking: "eligible no-score-regression, no-timing-regression, switch-limit-compliant candidates rank ahead of ineligible candidates; score and switch-rate ranking apply within each group",
       maxAllowedModeSwitchRate: ADAPTIVE_PRESSURE_REFINEMENT_MAX_SWITCH_RATE,
       comparisonControls: ["current per-profile priorities", "fixed-policy-037", "adaptive-013"],
       economyFingerprintSha256: createHash("sha256").update(JSON.stringify(rules)).digest("hex"),
@@ -413,6 +441,7 @@ export function createAdaptivePressureRefinementReport({
       qualityImprovementOverAdaptive013: qualityDelta,
       bestRobustTimingGainOverAdaptive013: best?.final.timing.robustGain ?? null,
       bestDailyBuyer30RubyGainOverAdaptive013: best?.final.timing.profiles.dailyBuyer30?.ruby?.gain ?? null,
+      bestQualifiedCandidateId: candidates.find(item => item.eligibleForRecommendation)?.id ?? null,
       bestMaxProfileModeSwitchRate: best?.final.behaviour.maxProfileSwitchRate ?? null,
       adaptive013MaxProfileModeSwitchRate: adaptive013.behaviour.maxProfileSwitchRate,
       modeSwitchRateImprovementOverAdaptive013: switchRateImprovement,
@@ -434,6 +463,7 @@ export function formatAdaptivePressureRefinementReport(report) {
     "Live economy mutated: no.",
     "Evaluated every one of " + report.evaluation.candidatePolicyCount + " pressure-threshold/order/stability combinations over "
       + report.evaluation.days + " days and " + report.evaluation.finalProfileKeys.length + " profiles.",
+    "Eligible candidates: " + report.evaluation.qualifiedCandidateCount + ".",
     "",
     "| Rank | Threshold | Pressure order | Hysteresis | Hold | Score | Robust timing gain | Daily 30m Ruby gain | Max switch rate |",
     "| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |"

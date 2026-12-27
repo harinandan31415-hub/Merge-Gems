@@ -7,6 +7,7 @@ import {
   ADAPTIVE_PRESSURE_REFINEMENT_ORDERS,
   ADAPTIVE_PRESSURE_REFINEMENT_STABILITY_MODES,
   ADAPTIVE_PRESSURE_REFINEMENT_THRESHOLDS,
+  compareAdaptivePressureRefinementCandidates,
   createAdaptivePressureRefinementReport,
   generateAdaptivePressureRefinementPolicies
 } from "./economy-adaptive-pressure-refine.mjs";
@@ -99,4 +100,43 @@ test("full-profile report is deterministic, compares all controls, and preserves
 test("report validates evaluation horizon", () => {
   assert.throws(() => createAdaptivePressureRefinementReport({ days: 0 }), /1 to 60/);
   assert.throws(() => createAdaptivePressureRefinementReport({ days: 61 }), /1 to 60/);
+});
+
+
+test("eligible no-timing-regression policies rank ahead of faster-switching candidates that delay Ruby", () => {
+  const eligible = {
+    id: "pressure-refine-002",
+    eligibleForRecommendation: true,
+    final: {
+      id: "pressure-refine-002",
+      qualityScore: 950.22,
+      worstProfileScore: 900,
+      behaviour: { maxProfileSwitchRate: 0.03333 },
+      timing: { robustGain: 0 }
+    }
+  };
+  const ineligible = {
+    id: "pressure-refine-004",
+    eligibleForRecommendation: false,
+    final: {
+      id: "pressure-refine-004",
+      qualityScore: 950.22,
+      worstProfileScore: 900,
+      behaviour: { maxProfileSwitchRate: 0.02512 },
+      timing: { robustGain: -0.03314 }
+    }
+  };
+  assert.ok(compareAdaptivePressureRefinementCandidates(eligible, ineligible) < 0);
+  assert.ok(compareAdaptivePressureRefinementCandidates(ineligible, eligible) > 0);
+});
+
+test("report chooses a qualified candidate rather than the raw lowest-switching candidate", () => {
+  const report = createAdaptivePressureRefinementReport({
+    days: 1,
+    thresholds: [0.5],
+    pressureOrders: [ADAPTIVE_PRESSURE_REFINEMENT_ORDERS[0]],
+    stabilityModes: [ADAPTIVE_PRESSURE_REFINEMENT_STABILITY_MODES[1]]
+  });
+  assert.equal(report.evaluation.qualifiedCandidateCount, report.candidates.filter(item => item.eligibleForRecommendation).length);
+  assert.equal(report.comparison.bestQualifiedCandidateId, report.candidates.find(item => item.eligibleForRecommendation)?.id ?? null);
 });

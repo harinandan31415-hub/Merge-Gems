@@ -1,6 +1,14 @@
 ## 2026-12-27 — Switch-stabilized adaptive pressure refinement
 
 - The first eight threshold/order candidates preserved adaptive-013's 17,305.50-minute Ruby timing only with the original order, but the maximum profile switch rate remained 6.054%. Lower thresholds increased the maximum switch rate to 6.54%–7.512%; the alternate order delayed daily extended-buyer Ruby by about 23.9 hours.
+- Expanded the refinement to 16 candidates by testing the same four thresholds and two pressure orders with either no extra stability controls or 6.25pp hysteresis plus a three-purchase hold.
+- The first stabilized report found original-order candidates with 950.22 quality, unchanged daily extended-buyer Ruby timing (17,305.50 minutes), and 3.333% maximum profile switching. The raw top-ranked candidate used the alternate order, reduced switching slightly further (2.512%), but delayed daily Ruby by about 23.9 hours and failed the timing guard.
+- Fixed candidate selection so policies passing every hard eligibility gate rank ahead of faster-switching but timing-regressing policies. Added comparator and report-selection regression tests.
+- Recommendations require aggregate/profile score non-regression, no measured expansion/Ruby timing regression, ≤5% mode switching in every profile, and meaningful quality/timing/stability improvement. Research only; no game economy or live purchase settings changed.
+
+## 2026-12-27 — Switch-stabilized adaptive pressure refinement
+
+- The first eight threshold/order candidates preserved adaptive-013's 17,305.50-minute Ruby timing only with the original order, but the maximum profile switch rate remained 6.054%. Lower thresholds increased the maximum switch rate to 6.54%–7.512%; the alternate order delayed daily extended-buyer Ruby by about 23.9 hours.
 - Updated the simulator so hysteresis and minimum mode hold can be enabled independently of expansion/session/tap priority modes.
 - Expanded the full 30-day, eight-profile pressure refinement to 16 candidates, adding a stabilized variant (6.25pp hysteresis, three-purchase-decision hold) for every threshold/order combination.
 - A recommendation requires no aggregate/profile score regression, no measured timing regression, ≤5% mode switching in every profile, and a meaningful quality/timing or ≥1pp switch-rate improvement.
