@@ -33,7 +33,9 @@ test("manual board reclamation consumes Dust, removes one selected gem, and reco
     hours: 2,
     activity: "continuous",
     interactionMode: "manual",
-    actionsPerMinute: 30,
+    // One action per minute intentionally creates sustained board pressure:
+    // 30/min clears each pair before the next crate can arrive.
+    actionsPerMinute: 1,
     tapsPerMinute: 0,
     name: "dust reclamation regression"
   };
@@ -49,6 +51,44 @@ test("manual board reclamation consumes Dust, removes one selected gem, and reco
   assert.ok(withHighest.dust >= 0);
   assert.ok(withHighest.lastBoardRecoveryMinute > 0);
   assert.equal(withHighest.nonFiniteDetected, false);
+});
+
+test("reclamation cannot clear a full unmergeable board without sufficient Dust", () => {
+  const sealedCatalog = [{
+    id: "sealed",
+    name: "Sealed",
+    coinsPerSecond: 0,
+    mergeInto: null
+  }];
+  const locked = simulateScenario({
+    hours: 0.2,
+    activity: "continuous",
+    interactionMode: "manual",
+    actionsPerMinute: 30,
+    tapsPerMinute: 0,
+    gemDefinitions: sealedCatalog,
+    startingGem: "sealed",
+    reclaimPolicy: { costDust: 1, strategy: "highest-tier" }
+  });
+
+  assert.equal(locked.dust, 0);
+  assert.equal(locked.dustSpent, 0);
+  assert.equal(locked.recycledGems, 0);
+  assert.equal(locked.occupied, locked.capacity);
+  assert.ok(locked.blockedFullMinutes > 0);
+
+  const notFull = simulateScenario({
+    hours: 0.01,
+    activity: "continuous",
+    interactionMode: "manual",
+    actionsPerMinute: 30,
+    tapsPerMinute: 0,
+    gemDefinitions: sealedCatalog,
+    startingGem: "sealed",
+    reclaimPolicy: { costDust: 1, strategy: "highest-tier" }
+  });
+  assert.equal(notFull.recycledGems, 0);
+  assert.equal(notFull.boardFullMinutes, 0);
 });
 
 test("reclamation policy rejects invalid Dust costs and strategies", () => {
