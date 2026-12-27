@@ -8,6 +8,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GEMS } from "../src/js/data/gems.js";
+import { buildProgressionGemCatalog } from "./economy-progression-research.mjs";
 import { CURRENT_RULES, simulateScenario } from "./economy-sim.mjs";
 import { LONG_HORIZON_PROFILES } from "./economy-long-horizon.mjs";
 import { classifyBoardLock } from "./economy-optimize.mjs";
@@ -31,7 +32,6 @@ export const RECLAIM_RESEARCH_CANDIDATES = Object.freeze([
 ]);
 
 const PROFILE_BY_KEY = new Map(LONG_HORIZON_PROFILES.map(profile => [profile.key, profile]));
-const GEM_INDEX = new Map(GEMS.map((gem, index) => [gem.name, index]));
 
 function validateProfileKeys(profileKeys) {
   if (!Array.isArray(profileKeys) || !profileKeys.length
@@ -55,9 +55,9 @@ function validateCandidates(candidates) {
   }
 }
 
-function summarize(result, profile, candidate) {
+function summarize(result, profile, candidate, gemIndex) {
   const boardLock = classifyBoardLock(result, { maxCapacity: CURRENT_RULES.maxCapacity });
-  const highestGemIndex = GEM_INDEX.get(result.highestGem) ?? -1;
+  const highestGemIndex = gemIndex.get(result.highestGem) ?? -1;
   return {
     profile: {
       key: profile.key,
@@ -166,13 +166,17 @@ function compareToControl(control, candidate) {
 export function createReclaimResearchReport({
   days = 30,
   profileKeys = RECLAIM_RESEARCH_PROFILE_KEYS,
-  candidates = RECLAIM_RESEARCH_CANDIDATES
+  candidates = RECLAIM_RESEARCH_CANDIDATES,
+  extensionDepth = 0
 } = {}) {
   if (!Number.isInteger(days) || days < 1 || days > 60) {
     throw new RangeError("Research days must be an integer from 1 to 60.");
   }
   validateProfileKeys(profileKeys);
   validateCandidates(candidates);
+  const gemCatalog = buildProgressionGemCatalog(extensionDepth);
+  const gemDefinitions = gemCatalog.gemDefinitions;
+  const gemIndex = new Map(gemDefinitions.map((gem, index) => [gem.name, index]));
 
   const results = candidates.map(candidate => {
     const profiles = {};
@@ -183,9 +187,10 @@ export function createReclaimResearchReport({
         ...profile,
         hours,
         name: profile.name,
+        gemDefinitions,
         reclaimPolicy: candidate.policy
       });
-      profiles[key] = summarize(result, profile, candidate);
+      profiles[key] = summarize(result, profile, candidate, gemIndex);
     }
     return { id: candidate.id, label: candidate.label, policy: candidate.policy, profiles };
   });
@@ -203,7 +208,9 @@ export function createReclaimResearchReport({
       profileKeys: [...profileKeys],
       candidateIds: candidates.map(candidate => candidate.id),
       candidateCount: candidates.length,
-      gemCatalog: GEMS.map(gem => ({ id: gem.id, name: gem.name })),
+      extensionDepth: gemCatalog.depth,
+      researchOnlyExtensionGems: gemCatalog.addedGems.length > 0,
+      gemCatalog: gemDefinitions.map(gem => ({ id: gem.id, name: gem.name, researchOnly: gem.researchOnly === true })),
       economyFingerprintSha256: createHash("sha256").update(JSON.stringify(CURRENT_RULES)).digest("hex"),
       reclaimActionCountsAsManualAction: true,
       reclaimCountsAsMeaningfulProgress: false,
@@ -221,6 +228,7 @@ export function formatReclaimResearchReport(report) {
     "# Merge Gems Crystal Dust reclamation research",
     "",
     "Research-only. The current rules are the control; reclaim actions consume manual board actions and do not count as meaningful gem progression.",
+    "Post-Ruby content extension: +" + report.experiment.extensionDepth + " tiers (research-only).",
     "",
     "| Candidate | Profiles with less blocked time | Profiles with higher gem | Recoverable locks removed | Gems recycled | Dust spent | Blocked min reduced | Extra coins earned |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
@@ -268,20 +276,24 @@ export function formatReclaimResearchReport(report) {
 }
 
 function parseArguments(args) {
-  const options = { days: 30, out: "dust-reclaim-research-report.json", json: false, help: false };
+  const options = { days: 30, extensionDepth: 0, out: "dust-reclaim-research-report.json", json: false, help: false };
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
     if (argument === "--json") options.json = true;
     else if (argument === "--help" || argument === "-h") options.help = true;
-    else if (["--days", "--out"].includes(argument)) {
+    else if (["--days", "--out", "--extension-depth"].includes(argument)) {
       const value = args[++index];
       if (value === undefined || value.startsWith("--")) throw new Error("Missing value for " + argument);
       if (argument === "--days") options.days = Number(value);
+      else if (argument === "--extension-depth") options.extensionDepth = Number(value);
       else options.out = value;
     } else throw new Error("Unknown argument: " + argument);
   }
   if (!Number.isInteger(options.days) || options.days < 1 || options.days > 60) {
     throw new RangeError("--days must be an integer from 1 to 60.");
+  }
+  if (![0, 2, 4, 6].includes(options.extensionDepth)) {
+    throw new RangeError("--extension-depth must be 0, 2, 4, or 6.");
   }
   if (typeof options.out !== "string" || !options.out.trim()) {
     throw new RangeError("--out must be a non-empty file path.");
@@ -299,10 +311,10 @@ async function main() {
     return;
   }
   if (options.help) {
-    console.log("Usage: node tools/economy-reclaim-research.mjs [--days 30] [--out report.json] [--json]");
+    console.log("Usage: node tools/economy-reclaim-research.mjs [--days 30] [--extension-depth 0|2|4|6] [--out report.json] [--json]");
     return;
   }
-  const report = createReclaimResearchReport({ days: options.days });
+  const report = createReclaimResearchReport({ days: options.days, extensionDepth: options.extensionDepth });
   const outputPath = resolve(options.out);
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, JSON.stringify(report, null, 2) + "\n", "utf8");
