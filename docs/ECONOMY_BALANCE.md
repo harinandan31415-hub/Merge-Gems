@@ -472,3 +472,44 @@ The two strategies that include the paid Space upgrade reach the existing 16-cel
 - Captured each upgrade's level, spend, purchase count, first/last purchase time, and every purchase timestamp/cost/balance. The report also records Income/Speed cap times, spending after both are capped, remaining coins, Dust generated/spent/remaining, progression milestones, board capacity, and blocked-board time.
 - Evaluated Tap only as an existing upgrade that might absorb currency after Income and Speed are capped. No hypothetical currency sink was added.
 - The matrix is a sensitivity study, not a purchase-policy recommendation or live-design approval; interpretation must compare like-for-like profiles, catalog depth, and purchase strategies.
+
+
+## 2026-12-27 — Intermediate paid-Space, reserve, and purchase-rate results
+
+The 144-scenario study crossed three daily casual schedules (5, 15, and 30 minutes), 12 purchase priorities/reserve/rate settings, no expansion versus fixed 25-Dust expansion, and current/+4 research gem catalogs over 30 days. All 144 coin-accounting checks and all 144 Dust-accounting checks reconciled exactly; no scenario produced non-finite economy values.
+
+### Paid Space versus deferred Space
+
+With Income → Speed purchases enabled and paid Space deferred, fixed-25-Dust expansion recovered the blocked board and improved progression in every current-catalog casual profile:
+
+| Daily session | Highest gem without / with expansion | Blocked minutes without / with | Final capacity | Expansions | Dust spent | Additional coins earned | Ending coins |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 minutes | Sapphire → Emerald | 18,719.63 → 0.12 | 9 | 1 | 25 | 9.78M | 50.02M |
+| 15 minutes | Sapphire → Ruby | 35,988.63 → 0.35 | 11 | 3 | 75 | 101.68M | 153.44M |
+| 30 minutes | Sapphire → Ruby | 40,295.30 → 0.70 | 14 | 6 | 150 | 261.89M | 318.23M |
+
+The +4 research catalog produced Emerald, Ruby, and Diamond for the same three schedules with Dust expansion. In the 30-minute +4 case, four expansions (100 Dust) raised capacity to 12 and reached Diamond. These extra tiers remain provisional research content, not live gems.
+
+Every strategy that included paid Space eventually bought all eight levels, reached capacity 16, and recorded zero blocked minutes. None of those scenarios spent Dust on expansion: the paid upgrade path had already recovered the board. With the current catalog, the 5-, 15-, and 30-minute daily profiles reached Topaz, Emerald, and Ruby respectively with paid Space.
+
+The 0%, 25%, 50%, and 75% reserve variants, as well as 0.25 and 2 purchase decisions per minute, changed purchase timing and final coin totals but did not change the final eight paid Space levels or eliminate a new progression bottleneck. Thus this matrix tested purchasing pace and reserve behavior, but did **not** yet test a player who stops at a fixed intermediate Space level.
+
+### Currency absorption after Income and Speed are capped
+
+The existing full paid Space path costs 2.55M coins across eight levels. Income and Speed together cost 19,441 coins. The existing Tap upgrade adds only 64,820 coins of possible spending across all 13 levels.
+
+When a strategy purchased all four upgrade families, the final 30-day balances were still:
+
+| Daily session | Coins earned | All-upgrade spend | Coins remaining | Share of earned coins remaining |
+| --- | ---: | ---: | ---: | ---: |
+| 5 minutes | 50.80M | 2.63M | 48.17M | 94.8% |
+| 15 minutes | 153.40M | 2.63M | 150.76M | 98.3% |
+| 30 minutes | 318.13M | 2.63M | 315.49M | 99.2% |
+
+When Income and Speed were already capped before Space purchases began, Space absorbed 2.55M coins. Space-first ordering moved some of that Space spend earlier, reducing post-cap Space spend to 1.92M–2.40M depending on the profile. Tap absorbed another roughly 60K–65K coins, but did not solve the surplus. These tested profiles have zero generator taps, so Tap's gameplay benefit is not represented here.
+
+Dust expansion therefore has a progression benefit when paid Space is deferred, but its additional progression also creates substantial extra coin accumulation while the only available non-Space purchases are already capped. Keep expansion and alternative currency sinks research-only; do not change live prices or player-facing mechanics from this matrix.
+
+### Next experiment: fixed intermediate paid-Space levels
+
+The reserve matrix did not leave any strategy at a partial paid Space level. A follow-up simulator control now caps the maximum purchased Space level directly at 0, 1, 2, 4, 6, or 8. Its research matrix crosses those caps with three existing purchase orders, the three casual schedules, both Dust-expansion controls, and current/+4 catalogs. The optional level cap is simulator-only and does not change the live upgrade rules.

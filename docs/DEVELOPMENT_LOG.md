@@ -217,3 +217,13 @@
 - Reused the existing reserveSpaceFraction purchase-policy behavior rather than changing simulator rules. Tested 0%, 25%, 50%, and 75% reserves, three priority orders, Tap before/after Space, and 0.25/1/2 purchase decisions per minute.
 - Added per-upgrade purchase times, costs, levels, post-Income/Speed-cap spending, coin/Dust accounting checks, progression and board-pressure diagnostics, and matched Dust-expansion comparisons.
 - Added the research test and a 30-day JSON artifact to the v1-next CI workflow. The experiment is research-only; no live game parameters or player-facing behavior changed.
+
+
+## 2026-12-27 — Intermediate Space-purchase and currency-management results
+
+- Completed the 144-scenario 30-day matrix across 12 priority/reserve/rate strategies, three casual schedules, no-expansion/fixed-25-Dust controls, and current/+4 catalogs.
+- With Income/Speed purchases enabled but Space deferred, fixed-25-Dust expansion recovered all three daily casual profile stalls across both catalog depths and improved the highest gem. In the current catalog, the 5/15/30-minute profiles reached Emerald/Ruby/Ruby, while earning an additional 9.78M/101.68M/261.89M coins respectively.
+- Every strategy that included paid Space finished all eight Space levels at capacity 16, with zero blocked-board time and no Dust expansion. Reserve fractions and purchase cadence changed timing and ending balances but did not create a stable partial paid-Space outcome.
+- Captured Income/Speed cap timing and per-upgrade post-cap spend. Space absorbed 2.55M coins and Tap at most 64,820; even when all upgrades were maxed, 94.8%–99.2% of coins earned remained in the wallet across the three daily profiles.
+- All 144 coin and Dust accounting checks reconciled; no non-finite scenarios were detected. No live economy values or player-facing behavior changed.
+- Added an opt-in simulator purchase-policy max-level cap and a follow-up 216-scenario study to test exact paid Space caps of 0/1/2/4/6/8 levels with Dust expansion, three purchase priorities, three casual schedules, and current/+4 catalogs. This is research-only and leaves all existing behavior unchanged when no cap is supplied.

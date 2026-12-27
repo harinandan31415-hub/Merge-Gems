@@ -642,3 +642,57 @@ test("standalone adaptive hysteresis holds pressure mode inside the hysteresis b
   state.cells = state.cells.slice(0, 8);
   assert.equal(selectPurchasePolicyOrder(state, policy, CURRENT_RULES).mode, "normal");
 });
+
+
+test("research purchase level caps stop selected upgrades while other upgrades remain purchasable", () => {
+  const result = simulateScenario({
+    hours: 4,
+    activity: "continuous",
+    interactionMode: "auto",
+    purchasePolicy: {
+      order: ["space", "income", "speed"],
+      maxLevels: { space: 2 },
+      purchasesPerMinute: 6
+    }
+  });
+  assert.equal(result.upgradeLevels.space, 2);
+  assert.equal(result.capacity, 10);
+  assert.ok(result.upgradeLevels.income > 0);
+  assert.ok(result.upgradeLevels.speed > 0);
+  assert.deepEqual(result.purchasePolicy.maxLevels, { space: 2 });
+  assert.ok(result.purchaseEvents.filter(event => event.upgrade === "space").every(event => event.level <= 2));
+});
+
+test("research purchase level caps can defer Space completely", () => {
+  const result = simulateScenario({
+    hours: 4,
+    activity: "continuous",
+    interactionMode: "auto",
+    purchasePolicy: {
+      order: ["income", "speed", "space"],
+      maxLevels: { space: 0 },
+      purchasesPerMinute: 6
+    }
+  });
+  assert.equal(result.upgradeLevels.space, 0);
+  assert.equal(result.capacity, CURRENT_RULES.startingCapacity);
+  assert.equal(result.purchaseEvents.some(event => event.upgrade === "space"), false);
+  assert.ok(result.upgradeLevels.income > 0);
+  assert.ok(result.upgradeLevels.speed > 0);
+});
+
+test("research purchase level caps reject malformed, unknown, and out-of-range limits", () => {
+  for (const maxLevels of [
+    [],
+    "space",
+    { unknown: 1 },
+    { space: -1 },
+    { space: 1.5 },
+    { space: CURRENT_RULES.upgrades.space.maxLevel + 1 }
+  ]) {
+    assert.throws(
+      () => simulateScenario({ hours: 0.1, purchasePolicy: { order: ["space"], maxLevels } }),
+      /Purchase level caps|Purchase level cap/
+    );
+  }
+});

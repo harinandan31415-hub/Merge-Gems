@@ -422,6 +422,19 @@ function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinu
   if (!Number.isFinite(reserveSpaceFraction) || reserveSpaceFraction < 0 || reserveSpaceFraction > 1) {
     throw new RangeError("Space reserve fraction must be between 0 and 1.");
   }
+  const maxLevelsConfig = purchasePolicy?.maxLevels ?? null;
+  if (maxLevelsConfig !== null && (typeof maxLevelsConfig !== "object" || Array.isArray(maxLevelsConfig))) {
+    throw new TypeError("Purchase level caps must be an object or null.");
+  }
+  const maxLevels = {};
+  for (const [id, level] of Object.entries(maxLevelsConfig ?? {})) {
+    const upgrade = rules.upgrades[id];
+    if (!upgrade) throw new RangeError("Purchase level caps contain an unknown upgrade: " + id);
+    if (!Number.isInteger(level) || level < 0 || level > upgrade.maxLevel) {
+      throw new RangeError("Purchase level cap for " + id + " must be an integer between 0 and " + upgrade.maxLevel + ".");
+    }
+    maxLevels[id] = level;
+  }
   const rate = purchasePolicy?.purchasesPerMinute ?? purchasesPerMinute;
   if (!Number.isFinite(rate) || rate < 0) throw new RangeError("Purchases per minute must be a non-negative finite number.");
   let adaptive = null;
@@ -489,6 +502,7 @@ function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinu
   return {
     order,
     reserveSpaceFraction,
+    maxLevels: Object.keys(maxLevels).length ? maxLevels : null,
     purchasesPerMinute: rate,
     adaptive,
     activityContext: { ...activityContext }
@@ -510,10 +524,15 @@ export function selectPurchasePolicyOrder(state, policy, rules = CURRENT_RULES, 
   const pressureThreshold = adaptive.occupancyThreshold
     - (adaptive.contextual && wasHighPressure ? adaptive.occupancyHysteresis : 0);
   const highPressure = occupancyRatio + 1e-9 >= pressureThreshold || boardBlocked;
-  const spaceCost = upgradeCost(rules, "space", state.upgradeLevels?.space ?? 0);
+  const spaceLevel = state.upgradeLevels?.space ?? 0;
+  const spaceLevelCap = policy.maxLevels?.space ?? rules.upgrades.space.maxLevel;
+  const spaceCost = spaceLevel < spaceLevelCap ? upgradeCost(rules, "space", spaceLevel) : Infinity;
   const spaceAffordable = Number.isFinite(spaceCost) && state.coins + 1e-9 >= spaceCost;
   const affordableUpgradeIds = Object.keys(rules.upgrades).filter(id => {
-    const cost = upgradeCost(rules, id, state.upgradeLevels?.[id] ?? 0);
+    const level = state.upgradeLevels?.[id] ?? 0;
+    const levelCap = policy.maxLevels?.[id] ?? rules.upgrades[id].maxLevel;
+    if (level >= levelCap) return false;
+    const cost = upgradeCost(rules, id, level);
     return Number.isFinite(cost) && state.coins + 1e-9 >= cost;
   });
 
@@ -595,7 +614,10 @@ function buyAccordingToPolicy(state, rules, policy, catalog) {
   state.purchaseFraction -= Math.floor(state.purchaseFraction);
   const decision = selectPurchasePolicyOrder(state, policy, rules, catalog);
   for (const id of decision.order) {
-    const cost = upgradeCost(rules, id, state.upgradeLevels[id] ?? 0);
+    const currentLevel = state.upgradeLevels[id] ?? 0;
+    const levelCap = policy.maxLevels?.[id] ?? rules.upgrades[id].maxLevel;
+    if (currentLevel >= levelCap) continue;
+    const cost = upgradeCost(rules, id, currentLevel);
     if (!Number.isFinite(cost)) continue;
     const reserveForSpace = id === "space"
       ? 0
@@ -946,6 +968,7 @@ export function simulateScenario({
     purchasePolicy: resolvedPurchasePolicy.order.length ? {
       order: [...resolvedPurchasePolicy.order],
       reserveSpaceFraction: resolvedPurchasePolicy.reserveSpaceFraction,
+      ...(resolvedPurchasePolicy.maxLevels ? { maxLevels: { ...resolvedPurchasePolicy.maxLevels } } : {}),
       purchasesPerMinute: resolvedPurchasePolicy.purchasesPerMinute,
       ...(resolvedPurchasePolicy.adaptive ? {
         adaptive: {
