@@ -162,3 +162,11 @@
 - Expanded the standard eight-profile set with weekday-only, twice-weekly/slow-purchase, 60-minute daily-session, and tap-assisted 300-taps/minute stress profiles.
 - Added hard score, expansion/Ruby timing, per-profile switch-rate, 5% ceiling, and local-neighbourhood robustness gates against the current, fixed, adaptive-013, pressure-refine-002, and no-hysteresis controls.
 - Added deterministic tests, a README command, and a CI artifact upload. The experiment remains simulator-only; its measured outcome will be recorded after the full 30-day CI run.
+
+
+## 2026-12-27 — Hysteresis-only pressure robustness result
+
+- Completed the nine-candidate 3×3 threshold/hysteresis sensitivity matrix over 12 activity profiles (168 unique profile simulations including five controls).
+- The expanded population included weekday-only, twice-weekly/slow-purchase, 60-minute daily-session, and 300-taps/minute tap-assisted stress profiles; calendar profiles ran 30 days and established continuous profiles retained their 24-hour horizons.
+- Five of nine candidates passed all score, timing, per-profile switching, 5% ceiling, and meaningful-stability gates. The central 43.75% / 6.25pp hysteresis-only policy scored 949/1,000 (worst profile 910), with 4.667% maximum switching versus 7.865% with no hysteresis.
+- The central policy and adjacent settings on both sensitivity axes passed, confirming local robustness. It remains a research-only recommendation; no live economy settings or player-facing behaviour changed.

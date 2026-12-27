@@ -319,3 +319,30 @@ The profile set retains the eight standard purchase profiles and adds weekday-on
 Candidates are compared with current per-profile priorities, fixed-policy-037, adaptive-013, pressure-refine-002, and a no-hysteresis baseline. Score guards cover all five controls; measured expansion/Ruby timing guards cover fixed-policy-037, adaptive-013, pressure-refine-002, and the no-hysteresis baseline. Every candidate must keep all profile switch rates at or below 5%, avoid increasing any profile's switch rate relative to no hysteresis, and reduce the maximum profile switch rate by at least one percentage point. Local robustness requires the central 43.75% / 6.25pp configuration and at least one adjacent setting on each sensitivity axis to pass every guard.
 
 This is a simulator-only stress test. It does not alter live economy rules, purchase settings, or player-facing game behaviour.
+
+
+### Hysteresis-only expanded-profile robustness result
+
+The follow-up robustness experiment tested nine hysteresis-only policies in a complete 3×3 grid: pressure thresholds of 40.625%, 43.75%, and 46.875%, crossed with hysteresis widths of 3.125pp, 6.25pp, and 9.375pp. Every candidate retained the original Income → Space → Speed → Tap normal order and Space → Speed → Income → Tap pressure order, with minimum mode hold omitted.
+
+The evaluation retained the eight standard purchase profiles and added four distinct activity patterns: a 12-minute weekday-only buyer (Monday–Friday), a 20-minute twice-weekly buyer with a half-purchase-per-minute cadence, a 60-minute daily-session buyer, and a 10-minute daily tap-assisted stress buyer at 300 generator taps/minute. All nine calendar-session profiles ran the full 30 simulated days. The three established continuous buyer profiles retained their existing 24-hour horizons so their scenario definitions remained comparable. Five controls were evaluated on the same economy fingerprint: current per-profile priorities, fixed-policy-037, adaptive-013, pressure-refine-002, and no hysteresis at 43.75%. The 9 candidates plus 5 controls across 12 profiles required 168 unique simulations.
+
+The central hysteresis-only policy (43.75% threshold, 6.25pp hysteresis) scored 949/1,000 with a worst-profile score of 910. It matched the fixed-policy-037, adaptive-013, and pressure-refine-002 aggregate and profile-score baselines under the expanded 12-profile scoring population; every measured first-expansion and Ruby timing was no later than the fixed, adaptive-013, pressure-refine-002, or no-hysteresis controls. (The 949 score uses the expanded profile set and is not directly comparable to the earlier 950.22 eight-profile score.) Its maximum profile switch rate was 4.667%, versus 7.865% with no hysteresis. All 12 profile switch rates were lower than or equal to their no-hysteresis values, including the new tap-stress and unusual-session patterns.
+
+| Threshold | Hysteresis | Quality | Worst profile | Maximum switch rate | Score guard | Timing guard | 5% limit | Eligible |
+| ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
+| 40.625% | 3.125pp | 949 | 910 | 5.000% | Pass | Pass | Pass | Yes |
+| 40.625% | 6.25pp | 949 | 910 | 4.667% | Pass | Pass | Pass | Yes |
+| 40.625% | 9.375pp | 949 | 910 | 6.000% | Pass | Pass | Fail | No |
+| 43.75% | 3.125pp | 949 | 910 | 6.054% | Pass | Pass | Fail | No |
+| 43.75% | 6.25pp | 949 | 910 | 4.667% | Pass | Pass | Pass | Yes |
+| 43.75% | 9.375pp | 949 | 910 | 4.667% | Pass | Pass | Pass | Yes |
+| 46.875% | 3.125pp | 949 | 910 | 7.865% | Pass | Pass | Fail | No |
+| 46.875% | 6.25pp | 949 | 910 | 5.618% | Pass | Pass | Fail | No |
+| 46.875% | 9.375pp | 949 | 910 | 4.667% | Pass | Pass | Pass | Yes |
+
+Five of nine candidates passed all hard and meaningful-stability gates. The central configuration and at least one adjacent threshold setting and one adjacent hysteresis-width setting passed, so the predeclared local-robustness check passed. The recommendation remains the central 43.75% / 6.25pp hysteresis-only policy with no minimum mode hold; it is a research recommendation, not a live configuration change.
+
+For the central policy, the per-profile switch rates (no hysteresis → hysteresis-only) were: dailyBuyer 6.000% → 4.667%; dailyBuyer15 2.000% → 1.111%; dailyBuyer30 0.556% → 0.111%; threeDayBuyer 4.615% → 2.564%; weekendBuyer 2.917% → 1.250%; manualBuyer 2.280% → 0.567%; autoBuyer 6.540% → 3.299%; autoTapBuyer 3.160% → 1.447%; weekdayBuyer 2.652% → 1.894%; twiceWeeklyBuyer 7.865% → 1.124%; dailyLongSessionBuyer 0.278% → 0.056%; tapStressSessionBuyer 5.000% → 4.333%.
+
+The report records `economyConfigurationOptimized: false` and `liveEconomyMutated: false`. No game economy values, live purchase settings, or player-facing behaviours were changed.
