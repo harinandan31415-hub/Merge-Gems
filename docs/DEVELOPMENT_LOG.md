@@ -1,3 +1,10 @@
+## 2026-12-27 — Adaptive board-pressure threshold refinement research
+
+- Added an isolated eight-candidate search over four pressure thresholds (43.75%–62.5%) and two capacity-first pressure purchase orders.
+- Evaluates every candidate over 30 days across all eight purchase-policy player profiles; compares current priorities, fixed-policy-037, and adaptive-013 in the same report.
+- Added strict per-profile score guards, per-profile expansion/Ruby timing guards, mode-switch ceilings, daily extended-buyer Ruby timing diagnostics, tests, and a CI artifact.
+- This refinement targets the contextual experiment's observed sensitivity to a two-decision delay in the first active session. No economy values or live purchase behaviour are changed.
+
 ## 2026-12-27 — Context-aware adaptive purchase-policy research
 
 - Extended simulator adaptive policies with capacity-relative board pressure, occupancy hysteresis, affordable-expansion readiness, scheduled-session frequency, and generator-tap activity modes.

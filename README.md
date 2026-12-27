@@ -46,6 +46,9 @@ node tools/economy-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
 # Search adaptive priorities that respond to board pressure
 node tools/economy-adaptive-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
 
+# Refine adaptive board-pressure thresholds and priority orders across all eight 30-day profiles
+node tools/economy-adaptive-pressure-refine.mjs --days 30
+
 # Search contextual policies using capacity, sessions, tap activity, affordability, and mode stability
 node tools/economy-contextual-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
 
