@@ -11,7 +11,7 @@ import {
   inferUpgradeLevels,
   normalizeSavedIncomeMultiplier
 } from "../src/js/core/economy.js";
-import { CURRENT_RULES, mergeAllPairs, simulateScenario, runSensitivitySweep } from "./economy-sim.mjs";
+import { CURRENT_RULES, getDustExpansionCost, mergeAllPairs, simulateScenario, runSensitivitySweep } from "./economy-sim.mjs";
 
 const close = (actual, expected, epsilon = 1e-10) => {
   assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} differs from ${expected}`);
@@ -92,6 +92,27 @@ test("reclamation cannot clear a full unmergeable board without sufficient Dust"
   assert.equal(notFull.boardFullMinutes, 0);
 });
 
+test("Dust expansion cost sequences round up and increase by the configured growth factor", () => {
+  assert.deepEqual(
+    Array.from({ length: 8 }, (_, index) => getDustExpansionCost(25, 1.5, index)),
+    [25, 38, 57, 85, 127, 190, 285, 428]
+  );
+  assert.deepEqual(
+    Array.from({ length: 5 }, (_, index) => getDustExpansionCost(50, 2, index)),
+    [50, 100, 200, 400, 800]
+  );
+  assert.equal(getDustExpansionCost(400, 1, 7), 400);
+  for (const args of [
+    [0, 1, 0],
+    [25, 0.99, 0],
+    [25, 4.01, 0],
+    [25, 1.5, -1],
+    [25, 1.5, 1.5]
+  ]) {
+    assert.throws(() => getDustExpansionCost(...args), /Dust expansion cost/);
+  }
+});
+
 test("Dust-funded board expansion unlocks capacity without recycling a gem", () => {
   const expanded = simulateScenario({
     rules: { ...CURRENT_RULES, startingCapacity: 2, maxCapacity: 3 },
@@ -132,6 +153,8 @@ test("Dust-funded board expansion unlocks capacity without recycling a gem", () 
     { costDust: -1 },
     { costDust: 1.5 },
     { costDust: "1" },
+    { costDust: 1, costGrowth: 0.99 },
+    { costDust: 1, costGrowth: 4.01 },
     null
   ];
   for (const dustExpansionPolicy of invalidPolicies) {
