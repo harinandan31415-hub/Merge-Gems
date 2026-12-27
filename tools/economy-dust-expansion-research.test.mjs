@@ -10,7 +10,7 @@ import {
 } from "./economy-dust-expansion-research.mjs";
 
 test("Dust expansion research covers high fixed prices and escalating cost models", () => {
-  assert.deepEqual(DUST_EXPANSION_COSTS, [25, 50, 100, 200, 400, 800, 1600, 3200]);
+  assert.deepEqual(DUST_EXPANSION_COSTS, [25, 50, 100, 200, 247, 248, 400, 800, 1600, 3200]);
   assert.deepEqual(DUST_EXPANSION_ESCALATING_POLICIES, [
     { costDust: 25, costGrowth: 1.5 },
     { costDust: 25, costGrowth: 2 },
@@ -38,7 +38,7 @@ test("Dust expansion report is deterministic, preserves gems, and compares every
   assert.deepEqual(first, second);
   assert.equal(first.experiment.extensionDepth, 4);
   assert.equal(first.experiment.researchOnlyExtensionGems, true);
-  assert.equal(first.experiment.candidateCount, 13);
+  assert.equal(first.experiment.candidateCount, 15);
   assert.deepEqual(first.experiment.expansionPricingModels.slice(0, 8).map(model => model.baseCostDust),
     DUST_EXPANSION_COSTS);
   assert.deepEqual(first.experiment.expansionPricingModels[8].costSequenceThroughEightCells,
@@ -70,6 +70,32 @@ test("Dust expansion report is deterministic, preserves gems, and compares every
       assert.equal(typeof profile.DustSpent, "number");
       assert.ok(Array.isArray(profile.expansionCostHistory));
     }
+  }
+});
+
+test("247 Dust is the tested first-expansion affordability boundary for casual controls", () => {
+  const costs = [247, 248];
+  const candidates = [
+    DUST_EXPANSION_CANDIDATES[0],
+    ...costs.map(costDust => ({
+      id: "boundary-" + costDust,
+      label: costDust + " Dust boundary test",
+      policy: { costDust, costGrowth: 1 }
+    }))
+  ];
+  const report = createDustExpansionResearchReport({
+    days: 30,
+    profileKeys: ["dailyCasual", "dailyCasual15", "dailyCasual30", "threeDayCasual", "weekendCasual"],
+    candidates
+  });
+
+  for (const profileKey of report.experiment.profileKeys) {
+    const control = report.candidates[0].profiles[profileKey];
+    const atBoundary = report.candidates[1].profiles[profileKey];
+    const aboveBoundary = report.candidates[2].profiles[profileKey];
+    assert.equal(control.dust.ending, 247);
+    assert.ok(atBoundary.dust.expansionCount > 0, profileKey + " must afford 247 Dust");
+    assert.equal(aboveBoundary.dust.expansionCount, 0, profileKey + " must not afford 248 Dust");
   }
 });
 
