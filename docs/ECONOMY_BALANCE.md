@@ -426,3 +426,39 @@ The 30-day profile set covers 5-, 15-, and 30-minute daily casual sessions, thre
 The research is separate from the post-Ruby extension study. It uses the current ten-gem catalog so that its first comparison isolates board recovery rather than combining multiple rule changes. The CI workflow uploads the JSON result as `merge-gems-dust-reclaim-research`.
 
 No live game action, UI, Dust economy, save schema, gem definition, or upgrade setting changes as a result of running this experiment.
+
+
+## Crystal Dust-funded board-capacity expansion and purchase-impact research
+
+The gem-sacrificing reclamation study showed that deleting a valuable gem frees space at a high progression and coin-income cost. The follow-up research instead tests a permanent cell unlock: when the board is full, no mergeable pair exists, Dust is sufficient, and capacity is below the existing 16-cell maximum, consume one manual action to unlock one cell. No gem is deleted and the action does not itself count as meaningful gem progression.
+
+Run the 30-day capacity-price matrix:
+
+    node tools/economy-dust-expansion-research.mjs --days 30 --extension-depth 0
+    node tools/economy-dust-expansion-research.mjs --days 30 --extension-depth 4
+
+The matrix compares a no-expansion control, ten fixed prices (25, 50, 100, 200, 247, 248, 400, 800, 1,600, and 3,200 Dust per cell), and four escalating schedules (25×1.5, 25×2, 50×1.5, and 100×1.5). Every policy is evaluated over the five casual/no-purchase profiles and three buyer controls, using both the current ten-gem catalog and the research-only +4 post-Ruby catalog. The report records the exact cost of each purchased cell.
+
+### 2026-12-27 affordability and progression result
+
+The five no-purchase casual controls each end with 247 Dust over the 30-day horizon. A dedicated deterministic test now verifies the exact first-purchase boundary for all five profiles: 247 Dust starts an expansion; 248 Dust does not. This boundary test is distinct from the price matrix artifact and guards against the recovery loop being activated at an unaffordable cost.
+
+For the current catalog, all successful policies (fixed costs through 247 Dust and all four escalation schedules) remove all five recoverable locks and improve the highest gem reached for every casual profile. The 25-Dust policy unlocks nine cells across those five profiles, spends 225 Dust, and reduces blocked time by 115,182.45 minutes. The 247-Dust policy achieves the same progression but spends 2,223 Dust. A fixed cost of 248 or more cannot trigger the first expansion in these profiles.
+
+With the +4 content extension, the same successful policies remove all five recoverable locks and improve progression. The 25-Dust policy unlocks eight cells and spends 200 Dust; the 247-Dust policy unlocks the same eight cells and spends 1,976 Dust. The 30-minute daily casual profile reaches Diamond rather than Ruby, so it requires one fewer recovery cell than in the current catalog.
+
+All successful tested prices and escalation schedules produce the same progression, blocked-time, and earned-coin outcomes in these scenarios. Price changes only the amount of Dust consumed. Thus, 25 Dust is the least Dust-consuming successful candidate in this tested set, not an approved live price. No live economy values, gem records, save formats, UI, or player-facing behavior were changed.
+
+### 2026-12-27 purchase and currency-impact result
+
+The purchase-impact experiment tests three daily session lengths (5, 15, and 30 minutes), four purchase behaviors (no upgrades; Income→Speed while deferring Space; Income→Speed→Space; and Space→Income→Speed), four expansion policies (none, 25 Dust, 200 Dust, and 100 Dust with ×1.5 escalation), and both catalog depths. It runs 96 deterministic scenarios:
+
+    node tools/economy-dust-expansion-purchase-impact.mjs --days 30
+
+When players buy Income and Speed but defer Space, Dust expansion restores progression while leaving their coin-upgrade purchases unchanged. The 25-Dust expansion policy increases earned and ending coins by exactly the same amount because additional upgrade spending is zero relative to the matched control. In the current catalog, the extra earned currency is +9.78 million for the 5-minute daily profile, +101.68 million for the 15-minute profile, and +261.89 million for the 30-minute profile. The 30-minute profile's earned-coin increase is +464.66% versus its no-Dust-expansion, same-purchase-order control. The player has already maxed the four Income and eight Speed upgrade levels; additional coins remain unspent.
+
+With +4 post-Ruby tiers, those coin deltas are effectively unchanged. The 30-minute profile reaches Diamond rather than Ruby, with four Dust-funded cells rather than six in the Income→Speed/no-Space strategy.
+
+The two strategies that include the paid Space upgrade reach the existing 16-cell capacity, eliminate blocked time, and never trigger Dust expansion. They purchase all eight Space levels and spend 2,569,441 coins per scenario. Therefore, Dust expansion is useful in this model when Space is deferred; it is not an additional benefit for a player who buys the paid Space upgrade to the cap.
+
+**Research decision:** keep Dust-funded capacity expansion research-only. It is a much better recovery hypothesis than deleting gems, but its extra earned coins persist after the existing Income and Speed upgrades are maxed. An additional currency sink or other balancing design would need a separate experiment before this could be considered for implementation. Retain paid Space as the comparator. Do not change live prices, upgrades, currency rules, or player-facing behavior automatically.
