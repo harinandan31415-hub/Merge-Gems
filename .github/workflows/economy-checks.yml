@@ -91,6 +91,17 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Run 30-day Crystal Dust reclamation with +4 post-Ruby tiers
+        run: node tools/economy-reclaim-research.mjs --days 30 --extension-depth 4 --out "$RUNNER_TEMP/merge-gems-dust-reclaim-plus4-research.json"
+
+      - name: Upload Crystal Dust reclamation +4 research
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-gems-dust-reclaim-plus4-research
+          path: ${{ runner.temp }}/merge-gems-dust-reclaim-plus4-research.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run 30-day multi-profile economy evaluation
         run: node tools/economy-long-horizon.mjs --input "$RUNNER_TEMP/merge-gems-economy-candidates.json" --days 30 --candidates 2 --out "$RUNNER_TEMP/merge-gems-long-horizon.json"
 
