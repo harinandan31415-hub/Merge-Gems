@@ -92,6 +92,57 @@ test("reclamation cannot clear a full unmergeable board without sufficient Dust"
   assert.equal(notFull.boardFullMinutes, 0);
 });
 
+test("Dust-funded board expansion unlocks capacity without recycling a gem", () => {
+  const expanded = simulateScenario({
+    rules: { ...CURRENT_RULES, startingCapacity: 2, maxCapacity: 3 },
+    hours: 2,
+    activity: "continuous",
+    interactionMode: "manual",
+    actionsPerMinute: 2,
+    tapsPerMinute: 0,
+    dustExpansionPolicy: { costDust: 1 }
+  });
+
+  assert.equal(expanded.dustExpansions, 1);
+  assert.equal(expanded.dustExpansionSpent, 1);
+  assert.equal(expanded.capacity, 3);
+  assert.equal(expanded.recycledGems, 0);
+  assert.equal(expanded.dustSpent, 0);
+  assert.ok(expanded.lastDustExpansionMinute > 0);
+  assert.ok(expanded.dust >= 0);
+
+  const insufficientDust = simulateScenario({
+    rules: { ...CURRENT_RULES, startingCapacity: 2, maxCapacity: 3 },
+    hours: 0.2,
+    activity: "continuous",
+    interactionMode: "manual",
+    actionsPerMinute: 30,
+    tapsPerMinute: 0,
+    gemDefinitions: [{ id: "sealed", name: "Sealed", coinsPerSecond: 0, mergeInto: null }],
+    startingGem: "sealed",
+    dustExpansionPolicy: { costDust: 1 }
+  });
+  assert.equal(insufficientDust.dust, 0);
+  assert.equal(insufficientDust.dustExpansions, 0);
+  assert.equal(insufficientDust.capacity, 2);
+  assert.ok(insufficientDust.blockedFullMinutes > 0);
+
+  const invalidPolicies = [
+    { costDust: 0 },
+    { costDust: -1 },
+    { costDust: 1.5 },
+    { costDust: "1" },
+    null
+  ];
+  for (const dustExpansionPolicy of invalidPolicies) {
+    if (dustExpansionPolicy === null) continue;
+    assert.throws(
+      () => simulateScenario({ hours: 0.01, dustExpansionPolicy }),
+      /Dust expansion policy/
+    );
+  }
+});
+
 test("reclamation policy rejects invalid Dust costs and strategies", () => {
   for (const reclaimPolicy of [
     { costDust: 0, strategy: "highest-tier" },
