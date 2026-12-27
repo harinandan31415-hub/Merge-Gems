@@ -14,7 +14,7 @@ import { LONG_HORIZON_PROFILES } from "./economy-long-horizon.mjs";
 import { RECLAIM_RESEARCH_PROFILE_KEYS } from "./economy-reclaim-research.mjs";
 import { classifyBoardLock } from "./economy-optimize.mjs";
 
-export const DUST_EXPANSION_COSTS = Object.freeze([25, 50, 100, 200, 400, 800, 1600, 3200]);
+export const DUST_EXPANSION_COSTS = Object.freeze([25, 50, 100, 200, 247, 248, 400, 800, 1600, 3200]);
 export const DUST_EXPANSION_ESCALATING_POLICIES = Object.freeze([
   Object.freeze({ costDust: 25, costGrowth: 1.5 }),
   Object.freeze({ costDust: 25, costGrowth: 2 }),
