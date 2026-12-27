@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   RECLAIM_RESEARCH_CANDIDATES,
   RECLAIM_RESEARCH_PROFILE_KEYS,
-  createReclaimResearchReport
+  createReclaimResearchReport,
+  formatReclaimResearchReport
 } from "./economy-reclaim-research.mjs";
 import { simulateScenario } from "./economy-sim.mjs";
 
@@ -51,3 +52,36 @@ test("reclamation report is deterministic, preserves live rules, and isolates th
   assert.ok(first.comparisons["dust-1-high"]);
 });
 
+
+test("reclamation research reports every profile and formats blocked-time and currency deltas", () => {
+  const report = createReclaimResearchReport({ days: 1 });
+
+  assert.equal(report.candidates.length, 5);
+  for (const candidate of report.candidates) {
+    assert.deepEqual(Object.keys(candidate.profiles), RECLAIM_RESEARCH_PROFILE_KEYS);
+  }
+  for (const [candidateId, comparison] of Object.entries(report.comparisons)) {
+    assert.equal(Object.keys(comparison.profiles).length, 8);
+    for (const profile of Object.values(comparison.profiles)) {
+      assert.equal(typeof profile.blockedFullMinutesReductionPercent, "number");
+      assert.equal(typeof profile.additionalCoinsEarned, "number");
+      assert.equal(typeof profile.additionalCoinsSpent, "number");
+      assert.equal(typeof profile.endingCoinsDifference, "number");
+    }
+    assert.equal(typeof comparison.totalAdditionalCoinsEarned, "number");
+    assert.equal(typeof comparison.totalBlockedMinutesReduction, "number");
+    assert.ok(candidateId.startsWith("dust-"));
+  }
+
+  const formatted = formatReclaimResearchReport(report);
+  assert.match(formatted, /Blocked min reduced/);
+  assert.match(formatted, /Blocked reduction %/);
+  assert.match(formatted, /Extra coins earned/);
+  assert.match(formatted, /Ending coins Δ/);
+  assert.doesNotMatch(formatted, /\\bundefined\\b/);
+
+  const summaryHeader = formatted.split("\\n").find(line => line.startsWith("| Candidate | Profiles"));
+  const profileHeader = formatted.split("\\n").find(line => line.startsWith("| Candidate | Profile |"));
+  assert.equal(summaryHeader.split("|").length - 2, 8);
+  assert.equal(profileHeader.split("|").length - 2, 13);
+});
