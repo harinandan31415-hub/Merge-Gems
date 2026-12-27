@@ -462,3 +462,13 @@ With +4 post-Ruby tiers, those coin deltas are effectively unchanged. The 30-min
 The two strategies that include the paid Space upgrade reach the existing 16-cell capacity, eliminate blocked time, and never trigger Dust expansion. They purchase all eight Space levels and spend 2,569,441 coins per scenario. Therefore, Dust expansion is useful in this model when Space is deferred; it is not an additional benefit for a player who buys the paid Space upgrade to the cap.
 
 **Research decision:** keep Dust-funded capacity expansion research-only. It is a much better recovery hypothesis than deleting gems, but its extra earned coins persist after the existing Income and Speed upgrades are maxed. An additional currency sink or other balancing design would need a separate experiment before this could be considered for implementation. Retain paid Space as the comparator. Do not change live prices, upgrades, currency rules, or player-facing behavior automatically.
+
+
+## 2026-12-27 — Intermediate Space purchasing and currency-management matrix
+
+- Added a research-only matrix using the existing simulator purchase-policy interface; live economy values, upgrade rules, gem data, save data, and player-facing behavior remain unchanged.
+- Crossed the three daily casual profiles (5, 15, and 30 minutes) with 12 purchase strategies: no purchases; Income/Speed with Space deferred; Space-first and Speed-first priorities; 0%, 25%, 50%, and 75% reserves toward the next paid Space level; Tap placed before or after Space; and slower/faster purchase-decision rates.
+- Compared no Dust expansion with fixed 25-Dust expansion for both the current and provisional +4 gem catalogs, for 144 deterministic simulations over 30 days.
+- Captured each upgrade's level, spend, purchase count, first/last purchase time, and every purchase timestamp/cost/balance. The report also records Income/Speed cap times, spending after both are capped, remaining coins, Dust generated/spent/remaining, progression milestones, board capacity, and blocked-board time.
+- Evaluated Tap only as an existing upgrade that might absorb currency after Income and Speed are capped. No hypothetical currency sink was added.
+- The matrix is a sensitivity study, not a purchase-policy recommendation or live-design approval; interpretation must compare like-for-like profiles, catalog depth, and purchase strategies.

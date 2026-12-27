@@ -208,3 +208,12 @@
 - Added a 96-simulation purchase-impact study crossing three daily session lengths, four purchase priorities, four Dust expansion policies, and current/+4 catalogs.
 - The purchase-impact study shows that Income/Speed-first players who defer Space can use Dust expansion to continue progression, but the additional coin income remains unspent after those existing upgrades are maxed. Space-first (or Income/Speed/Space) buyers max the existing 16-cell capacity with paid upgrades and do not trigger Dust expansion.
 - Recorded both analyses and method caveats in `docs/ECONOMY_BALANCE.md`. All work is research-only; no live economy values, gem definitions, save format, browser UI, or player-facing behavior changed.
+
+
+## 2026-12-27 — Intermediate Space-purchase and currency-management research harness
+
+- Added tools/economy-space-currency-priority-research.mjs and deterministic tests.
+- The 144-scenario matrix crosses three casual daily-session lengths, 12 purchase strategies, no-expansion/fixed-25-Dust policies, and current/+4 gem catalogs.
+- Reused the existing reserveSpaceFraction purchase-policy behavior rather than changing simulator rules. Tested 0%, 25%, 50%, and 75% reserves, three priority orders, Tap before/after Space, and 0.25/1/2 purchase decisions per minute.
+- Added per-upgrade purchase times, costs, levels, post-Income/Speed-cap spending, coin/Dust accounting checks, progression and board-pressure diagnostics, and matched Dust-expansion comparisons.
+- Added the research test and a 30-day JSON artifact to the v1-next CI workflow. The experiment is research-only; no live game parameters or player-facing behavior changed.
