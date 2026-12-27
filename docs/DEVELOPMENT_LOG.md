@@ -1,3 +1,11 @@
+## 2026-12-27 — Switch-stabilized adaptive pressure refinement
+
+- The first eight threshold/order candidates preserved adaptive-013's 17,305.50-minute Ruby timing only with the original order, but the maximum profile switch rate remained 6.054%. Lower thresholds increased the maximum switch rate to 6.54%–7.512%; the alternate order delayed daily extended-buyer Ruby by about 23.9 hours.
+- Updated the simulator so hysteresis and minimum mode hold can be enabled independently of expansion/session/tap priority modes.
+- Expanded the full 30-day, eight-profile pressure refinement to 16 candidates, adding a stabilized variant (6.25pp hysteresis, three-purchase-decision hold) for every threshold/order combination.
+- A recommendation requires no aggregate/profile score regression, no measured timing regression, ≤5% mode switching in every profile, and a meaningful quality/timing or ≥1pp switch-rate improvement.
+- Added simulator and optimizer regression tests. This remains research-only; no game-economy values or live purchase settings are changed.
+
 ## 2026-12-27 — Adaptive board-pressure threshold refinement research
 
 - Added an isolated eight-candidate search over four pressure thresholds (43.75%–62.5%) and two capacity-first pressure purchase orders.

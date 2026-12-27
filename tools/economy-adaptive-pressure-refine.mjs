@@ -20,7 +20,22 @@ export const ADAPTIVE_PRESSURE_REFINEMENT_ORDERS = Object.freeze([
   Object.freeze(["space", "speed", "income", "tap"]),
   Object.freeze(["space", "income", "speed", "tap"])
 ]);
+export const ADAPTIVE_PRESSURE_REFINEMENT_STABILITY_MODES = Object.freeze([
+  Object.freeze({
+    id: "responsive",
+    label: "no hysteresis · 1-decision hold",
+    occupancyHysteresis: null,
+    minimumModeHoldPurchases: null
+  }),
+  Object.freeze({
+    id: "stabilized",
+    label: "6.25pp hysteresis · 3-decision hold",
+    occupancyHysteresis: 0.0625,
+    minimumModeHoldPurchases: 3
+  })
+]);
 export const ADAPTIVE_PRESSURE_REFINEMENT_MAX_SWITCH_RATE = 0.05;
+export const ADAPTIVE_PRESSURE_REFINEMENT_MIN_SWITCH_RATE_GAIN = 0.01;
 
 const NORMAL_ORDER = Object.freeze(["income", "space", "speed", "tap"]);
 const FIXED_REFERENCE = Object.freeze({
@@ -60,7 +75,8 @@ function validateOrder(order) {
 
 export function generateAdaptivePressureRefinementPolicies({
   thresholds = ADAPTIVE_PRESSURE_REFINEMENT_THRESHOLDS,
-  pressureOrders = ADAPTIVE_PRESSURE_REFINEMENT_ORDERS
+  pressureOrders = ADAPTIVE_PRESSURE_REFINEMENT_ORDERS,
+  stabilityModes = ADAPTIVE_PRESSURE_REFINEMENT_STABILITY_MODES
 } = {}) {
   if (!Array.isArray(thresholds) || thresholds.length === 0) {
     throw new TypeError("Thresholds must be a non-empty array.");
@@ -68,6 +84,9 @@ export function generateAdaptivePressureRefinementPolicies({
   thresholds.forEach(validateThreshold);
   if (!Array.isArray(pressureOrders) || pressureOrders.length === 0) {
     throw new TypeError("Pressure orders must be a non-empty array.");
+  }
+  if (!Array.isArray(stabilityModes) || stabilityModes.length === 0) {
+    throw new TypeError("Stability modes must be a non-empty array.");
   }
   const uniqueThresholds = [...new Set(thresholds)];
   const uniqueOrders = [];
@@ -80,19 +99,54 @@ export function generateAdaptivePressureRefinementPolicies({
       uniqueOrders.push(order);
     }
   }
+  const uniqueStabilityModes = [];
+  const seenStability = new Set();
+  for (const mode of stabilityModes) {
+    if (!mode || typeof mode !== "object" || typeof mode.id !== "string" || !mode.id.trim()) {
+      throw new TypeError("Each stability mode must have a non-empty id.");
+    }
+    const hasHysteresis = mode.occupancyHysteresis !== null && mode.occupancyHysteresis !== undefined;
+    const hasHold = mode.minimumModeHoldPurchases !== null && mode.minimumModeHoldPurchases !== undefined;
+    if (hasHysteresis !== hasHold) {
+      throw new TypeError("Stability modes must specify both hysteresis and hold, or neither.");
+    }
+    if (hasHysteresis && (!Number.isFinite(mode.occupancyHysteresis) || mode.occupancyHysteresis < 0
+      || mode.occupancyHysteresis >= Math.min(...uniqueThresholds))) {
+      throw new RangeError("Stability hysteresis must be non-negative and smaller than every pressure threshold.");
+    }
+    if (hasHold && (!Number.isInteger(mode.minimumModeHoldPurchases)
+      || mode.minimumModeHoldPurchases < 1 || mode.minimumModeHoldPurchases > 20)) {
+      throw new RangeError("Stability hold must be an integer from 1 to 20 purchase decisions.");
+    }
+    const signature = JSON.stringify([mode.occupancyHysteresis ?? null, mode.minimumModeHoldPurchases ?? null]);
+    if (!seenStability.has(signature)) {
+      seenStability.add(signature);
+      uniqueStabilityModes.push({
+        id: mode.id,
+        label: mode.label ?? mode.id,
+        occupancyHysteresis: hasHysteresis ? mode.occupancyHysteresis : null,
+        minimumModeHoldPurchases: hasHold ? mode.minimumModeHoldPurchases : null
+      });
+    }
+  }
   const policies = [];
   for (const occupancyThreshold of uniqueThresholds) {
     for (const highPressureOrder of uniqueOrders) {
-      policies.push({
-        id: "pressure-refine-" + String(policies.length + 1).padStart(3, "0"),
-        label: Math.round(occupancyThreshold * 100) + "% pressure · " + highPressureOrder.join(" → "),
-        order: [...NORMAL_ORDER],
-        reserveSpaceFraction: 0,
-        adaptive: {
-          occupancyThreshold,
-          highPressureOrder: [...highPressureOrder]
+      for (const stability of uniqueStabilityModes) {
+        const adaptive = { occupancyThreshold, highPressureOrder: [...highPressureOrder] };
+        if (stability.occupancyHysteresis !== null) {
+          adaptive.occupancyHysteresis = stability.occupancyHysteresis;
+          adaptive.minimumModeHoldPurchases = stability.minimumModeHoldPurchases;
         }
-      });
+        policies.push({
+          id: "pressure-refine-" + String(policies.length + 1).padStart(3, "0"),
+          label: Math.round(occupancyThreshold * 100) + "% pressure · " + highPressureOrder.join(" → ")
+            + " · " + stability.label,
+          order: [...NORMAL_ORDER],
+          reserveSpaceFraction: 0,
+          adaptive
+        });
+      }
     }
   }
   return policies;
@@ -138,7 +192,7 @@ function evaluatePolicy(policy, profiles, rules, days) {
       order: [...policy.order],
       reserveSpaceFraction: policy.reserveSpaceFraction ?? 0,
       adaptive: policy.adaptive ? {
-        occupancyThreshold: policy.adaptive.occupancyThreshold,
+        ...policy.adaptive,
         highPressureOrder: [...policy.adaptive.highPressureOrder]
       } : null
     } : null,
@@ -235,13 +289,14 @@ export function createAdaptivePressureRefinementReport({
   rules = CURRENT_RULES,
   days = 30,
   thresholds = ADAPTIVE_PRESSURE_REFINEMENT_THRESHOLDS,
-  pressureOrders = ADAPTIVE_PRESSURE_REFINEMENT_ORDERS
+  pressureOrders = ADAPTIVE_PRESSURE_REFINEMENT_ORDERS,
+  stabilityModes = ADAPTIVE_PRESSURE_REFINEMENT_STABILITY_MODES
 } = {}) {
   if (!Number.isInteger(days) || days < 1 || days > 60) {
     throw new RangeError("Evaluation days must be an integer from 1 to 60.");
   }
   const profiles = getProfiles();
-  const policies = generateAdaptivePressureRefinementPolicies({ thresholds, pressureOrders });
+  const policies = generateAdaptivePressureRefinementPolicies({ thresholds, pressureOrders, stabilityModes });
   const current = evaluatePolicy(null, profiles, rules, days);
   const fixed = evaluatePolicy(FIXED_REFERENCE, profiles, rules, days);
   const adaptive013 = evaluatePolicy(ADAPTIVE_013_REFERENCE, profiles, rules, days);
@@ -272,8 +327,13 @@ export function createAdaptivePressureRefinementReport({
   const profileNoRegression = Boolean(best?.profileGuard.noRegression);
   const switchLimitPassed = Boolean(best?.switchLimitPassed);
   const timingNoRegression = Boolean(best?.timingNoRegression);
+  const switchRateImprovement = best
+    ? adaptive013.behaviour.maxProfileSwitchRate - best.final.behaviour.maxProfileSwitchRate
+    : null;
   const meaningfulImprovement = Boolean(best && (
-    qualityDelta >= 0.1 || best.final.timing.robustGain >= 0.005
+    qualityDelta >= 0.1
+    || best.final.timing.robustGain >= 0.005
+    || switchRateImprovement >= ADAPTIVE_PRESSURE_REFINEMENT_MIN_SWITCH_RATE_GAIN
   ));
   const recommendation = best && aggregateNoRegression && profileNoRegression
     && switchLimitPassed && timingNoRegression && meaningfulImprovement
@@ -285,7 +345,8 @@ export function createAdaptivePressureRefinementReport({
       robustTimingGainOverAdaptive013: best.final.timing.robustGain,
       dailyBuyer30RubyGain: best.final.timing.profiles.dailyBuyer30?.ruby?.gain ?? null,
       maxProfileModeSwitchRate: best.final.behaviour.maxProfileSwitchRate,
-      basis: "30-day validation: aggregate and every profile score do not regress against current, fixed-policy-037, or adaptive-013 controls; no measured expansion/Ruby timing regresses against adaptive-013; mode switches stay within 5%; improvement is meaningful"
+      modeSwitchRateImprovementOverAdaptive013: switchRateImprovement,
+      basis: "30-day validation: aggregate and every profile score do not regress against current, fixed-policy-037, or adaptive-013 controls; no measured expansion/Ruby timing regresses against adaptive-013; mode switches stay within 5%; meaningful improvement includes at least a 1 percentage-point worst-profile switch-rate reduction"
     }
     : null;
 
@@ -318,12 +379,20 @@ export function createAdaptivePressureRefinementReport({
       days,
       candidatePolicyCount: policies.length,
       thresholds: [...new Set(thresholds)],
-      pressureOrders: policies.filter((_, index) => index < new Set(thresholds).size * policies.length)
-        .reduce((orders, policy) => {
-          const signature = policy.adaptive.highPressureOrder.join("|");
-          if (!orders.some(order => order.join("|") === signature)) orders.push([...policy.adaptive.highPressureOrder]);
-          return orders;
-        }, []),
+      pressureOrders: [...new Map(policies.map(policy => [
+        policy.adaptive.highPressureOrder.join("|"),
+        [...policy.adaptive.highPressureOrder]
+      ])).values()],
+      stabilityModes: [...new Map(policies.map(policy => [
+        JSON.stringify([
+          policy.adaptive.occupancyHysteresis ?? null,
+          policy.adaptive.minimumModeHoldPurchases ?? null
+        ]),
+        {
+          occupancyHysteresis: policy.adaptive.occupancyHysteresis ?? null,
+          minimumModeHoldPurchases: policy.adaptive.minimumModeHoldPurchases ?? null
+        }
+      ])).values()],
       finalProfileKeys: [...PURCHASE_POLICY_FINAL_PROFILE_KEYS],
       controlCount: 3,
       finalSimulationCount: (policies.length + 3) * profiles.length,
@@ -345,6 +414,8 @@ export function createAdaptivePressureRefinementReport({
       bestRobustTimingGainOverAdaptive013: best?.final.timing.robustGain ?? null,
       bestDailyBuyer30RubyGainOverAdaptive013: best?.final.timing.profiles.dailyBuyer30?.ruby?.gain ?? null,
       bestMaxProfileModeSwitchRate: best?.final.behaviour.maxProfileSwitchRate ?? null,
+      adaptive013MaxProfileModeSwitchRate: adaptive013.behaviour.maxProfileSwitchRate,
+      modeSwitchRateImprovementOverAdaptive013: switchRateImprovement,
       aggregateNoRegression,
       profileNoRegression,
       switchLimitPassed,
@@ -357,21 +428,23 @@ export function createAdaptivePressureRefinementReport({
 
 export function formatAdaptivePressureRefinementReport(report) {
   const lines = [
-    "# Merge Gems adaptive pressure-threshold refinement",
+    "# Merge Gems adaptive pressure-threshold and stability refinement",
     "",
     "Economy fingerprint: " + report.evaluation.economyFingerprintSha256,
     "Live economy mutated: no.",
-    "Evaluated every one of " + report.evaluation.candidatePolicyCount + " pressure-threshold/order combinations over "
+    "Evaluated every one of " + report.evaluation.candidatePolicyCount + " pressure-threshold/order/stability combinations over "
       + report.evaluation.days + " days and " + report.evaluation.finalProfileKeys.length + " profiles.",
     "",
-    "| Rank | Threshold | Pressure order | Score | Robust timing gain | Daily 30m Ruby gain | Max switch rate |",
-    "| ---: | ---: | --- | ---: | ---: | ---: | ---: |"
+    "| Rank | Threshold | Pressure order | Hysteresis | Hold | Score | Robust timing gain | Daily 30m Ruby gain | Max switch rate |",
+    "| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
   ];
   report.candidates.forEach((item, index) => {
     const adaptive = item.policy.adaptive;
     lines.push("| " + (index + 1)
       + " | " + Math.round(adaptive.occupancyThreshold * 100) + "%"
       + " | " + adaptive.highPressureOrder.join(" → ")
+      + " | " + (adaptive.occupancyHysteresis ?? 0)
+      + " | " + (adaptive.minimumModeHoldPurchases ?? 1)
       + " | " + item.final.qualityScore
       + " | " + item.final.timing.robustGain
       + " | " + (item.final.timing.profiles.dailyBuyer30?.ruby?.gain ?? "—")
@@ -382,6 +455,7 @@ export function formatAdaptivePressureRefinementReport(report) {
     "Current control score: " + report.controls.current.qualityScore,
     "Fixed-policy-037 score: " + report.controls.fixedReference.qualityScore,
     "Adaptive-013 score: " + report.controls.adaptive013.qualityScore,
+    "Adaptive-013 maximum switch rate: " + report.controls.adaptive013.behaviour.maxProfileSwitchRate,
     ""
   );
   if (report.recommendation) {
@@ -390,10 +464,11 @@ export function formatAdaptivePressureRefinementReport(report) {
       "Quality improvement over adaptive-013: " + report.recommendation.qualityImprovementOverAdaptive013,
       "Robust timing gain over adaptive-013: " + report.recommendation.robustTimingGainOverAdaptive013,
       "Daily 30-minute Ruby timing gain: " + report.recommendation.dailyBuyer30RubyGain,
-      "Maximum profile mode-switch rate: " + report.recommendation.maxProfileModeSwitchRate
+      "Maximum profile mode-switch rate: " + report.recommendation.maxProfileModeSwitchRate,
+      "Mode-switch rate improvement over adaptive-013: " + report.recommendation.modeSwitchRateImprovementOverAdaptive013
     );
   } else {
-    lines.push("No refined policy passed all gates: no profile score or measured timing regression, switch rate ≤5%, and a meaningful quality/timing improvement.");
+    lines.push("No refined policy passed all gates: no profile score or measured timing regression, switch rate ≤5%, and a meaningful quality, timing, or ≥1 percentage-point switch-stability improvement.");
   }
   lines.push(
     "",

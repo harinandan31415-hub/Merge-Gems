@@ -323,13 +323,16 @@ function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinu
     for (const key of optionalOrderKeys) {
       if (config[key] !== undefined) optionalOrders[key] = validatePurchaseOrder(config[key], rules, key);
     }
-    const contextual = [
+    const contextualModes = [
       "expansionOccupancyThreshold",
       "lowFrequencyWeeklyMinutesThreshold",
       "tapActivityThreshold"
     ].some(key => config[key] !== undefined);
-    if (contextual && (!optionalOrders.expansionOrder || !optionalOrders.lowFrequencyOrder || !optionalOrders.tapIntensiveOrder)) {
-      throw new TypeError("Contextual adaptive policies require expansion, low-frequency, and tap-intensive orders.");
+    const stabilityConfigured = config.occupancyHysteresis !== undefined
+      || config.minimumModeHoldPurchases !== undefined;
+    const contextual = contextualModes || stabilityConfigured;
+    if (contextualModes && (!optionalOrders.expansionOrder || !optionalOrders.lowFrequencyOrder || !optionalOrders.tapIntensiveOrder)) {
+      throw new TypeError("Contextual priority modes require expansion, low-frequency, and tap-intensive orders.");
     }
     const expansionOccupancyThreshold = config.expansionOccupancyThreshold;
     if (expansionOccupancyThreshold !== undefined

@@ -429,3 +429,62 @@ test("adaptive policy metadata is exposed without changing economy rules", () =>
   });
   assert.equal(CURRENT_RULES.upgrades.space.baseCost, 10_000);
 });
+
+
+test("adaptive stability controls can be enabled without unrelated contextual priority orders", () => {
+  const result = simulateScenario({
+    hours: 0.1,
+    activity: "continuous",
+    purchasePolicy: {
+      order: ["income", "space", "speed", "tap"],
+      adaptive: {
+        occupancyThreshold: 0.875,
+        highPressureOrder: ["space", "speed", "income", "tap"],
+        occupancyHysteresis: 0.0625,
+        minimumModeHoldPurchases: 3
+      }
+    }
+  });
+  assert.deepEqual(result.purchasePolicy.adaptive, {
+    occupancyThreshold: 0.875,
+    highPressureOrder: ["space", "speed", "income", "tap"],
+    occupancyHysteresis: 0.0625,
+    minimumModeHoldPurchases: 3,
+    contextual: true
+  });
+  assert.equal(CURRENT_RULES.upgrades.space.baseCost, 10_000);
+});
+
+test("standalone adaptive hysteresis holds pressure mode inside the hysteresis band", async () => {
+  const { selectPurchasePolicyOrder } = await import("./economy-sim.mjs");
+  const cellTypes = ["quartz", "amethyst", "topaz", "sapphire", "emerald", "ruby", "garnet", "opal"];
+  const state = {
+    cells: Array.from({ length: 10 }, (_, index) => ({ type: cellTypes[index % cellTypes.length] })),
+    capacity: 16,
+    coins: 0,
+    upgradeLevels: { speed: 0, tap: 0, income: 0, space: 0 },
+    timeSeconds: 600,
+    adaptivePolicyMode: "high-pressure",
+    adaptivePolicyDecisionCount: 10,
+    adaptivePolicyLastModeSwitchDecision: 8,
+    adaptivePolicyModeSwitches: 1,
+    adaptivePolicyModeCounts: { "high-pressure": 10 },
+    adaptivePolicyModeSwitchEvents: []
+  };
+  const policy = {
+    order: ["income", "space", "speed", "tap"],
+    activityContext: {},
+    adaptive: {
+      occupancyThreshold: 0.625,
+      highPressureOrder: ["space", "speed", "income", "tap"],
+      occupancyHysteresis: 0.0625,
+      minimumModeHoldPurchases: 1,
+      contextual: true
+    }
+  };
+  assert.equal(selectPurchasePolicyOrder(state, policy, CURRENT_RULES).mode, "high-pressure");
+  state.cells = state.cells.slice(0, 9);
+  assert.equal(selectPurchasePolicyOrder(state, policy, CURRENT_RULES).mode, "high-pressure");
+  state.cells = state.cells.slice(0, 8);
+  assert.equal(selectPurchasePolicyOrder(state, policy, CURRENT_RULES).mode, "normal");
+});
