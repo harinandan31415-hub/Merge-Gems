@@ -153,8 +153,6 @@ test("Dust-funded board expansion unlocks capacity without recycling a gem", () 
     { costDust: -1 },
     { costDust: 1.5 },
     { costDust: "1" },
-    { costDust: 1, costGrowth: 0.99 },
-    { costDust: 1, costGrowth: 4.01 },
     null
   ];
   for (const dustExpansionPolicy of invalidPolicies) {
@@ -162,6 +160,12 @@ test("Dust-funded board expansion unlocks capacity without recycling a gem", () 
     assert.throws(
       () => simulateScenario({ hours: 0.01, dustExpansionPolicy }),
       /Dust expansion policy/
+    );
+  }
+  for (const costGrowth of [0.99, 4.01, Infinity]) {
+    assert.throws(
+      () => simulateScenario({ hours: 0.01, dustExpansionPolicy: { costDust: 1, costGrowth } }),
+      /Dust expansion cost/
     );
   }
 });
