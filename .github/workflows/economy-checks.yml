@@ -32,7 +32,7 @@ jobs:
           chrome-version: stable
 
       - name: Run economy, optimizer, and long-horizon unit tests
-        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs tools/economy-long-horizon.test.mjs tools/economy-policy-optimize.test.mjs tools/economy-adaptive-policy-optimize.test.mjs tools/economy-adaptive-pressure-refine.test.mjs tools/economy-contextual-policy-optimize.test.mjs
+        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs tools/economy-long-horizon.test.mjs tools/economy-policy-optimize.test.mjs tools/economy-adaptive-policy-optimize.test.mjs tools/economy-adaptive-pressure-refine.test.mjs tools/economy-adaptive-pressure-stability-ablation.test.mjs tools/economy-contextual-policy-optimize.test.mjs
 
       - name: Reproduce baseline and sensitivity targets
         run: |
@@ -110,6 +110,17 @@ jobs:
         with:
           name: merge-gems-adaptive-pressure-refinement
           path: ${{ runner.temp }}/merge-gems-adaptive-pressure-refinement.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run adaptive pressure-stability ablation
+        run: node tools/economy-adaptive-pressure-stability-ablation.mjs --days 30 --out "$RUNNER_TEMP/merge-gems-adaptive-pressure-stability-ablation.json"
+
+      - name: Upload adaptive pressure-stability ablation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-gems-adaptive-pressure-stability-ablation
+          path: ${{ runner.temp }}/merge-gems-adaptive-pressure-stability-ablation.json
           if-no-files-found: error
           retention-days: 14
 
