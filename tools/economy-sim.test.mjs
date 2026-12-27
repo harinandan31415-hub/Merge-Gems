@@ -298,7 +298,9 @@ test("a fully funded expansion reserve buys space before spending the reserved b
     ...CURRENT_RULES,
     upgrades: {
       ...CURRENT_RULES.upgrades,
-      speed: { ...CURRENT_RULES.upgrades.speed, baseCost: 10 },
+      speed: { ...CURRENT_RULES.upgrades.speed, baseCost: 1_000 },
+      income: { ...CURRENT_RULES.upgrades.income, baseCost: 5_000 },
+      tap: { ...CURRENT_RULES.upgrades.tap, baseCost: 1_000 },
       space: { ...CURRENT_RULES.upgrades.space, baseCost: 60 }
     }
   };
