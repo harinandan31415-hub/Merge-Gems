@@ -30,12 +30,13 @@ function upgradeState(coins = 10_000_000) {
 
 test("manual board reclamation consumes Dust, removes one selected gem, and records recovery separately", () => {
   const base = {
+    rules: { ...CURRENT_RULES, startingCapacity: 2, maxCapacity: 2 },
     hours: 2,
     activity: "continuous",
     interactionMode: "manual",
-    // One action per minute intentionally creates sustained board pressure:
-    // 30/min clears each pair before the next crate can arrive.
-    actionsPerMinute: 1,
+    // A two-cell board creates a repeatable sequence: merge a Quartz pair,
+    // then fill the two cells with different tiers while holding one Dust.
+    actionsPerMinute: 2,
     tapsPerMinute: 0,
     name: "dust reclamation regression"
   };
