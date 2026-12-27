@@ -7,6 +7,7 @@ import {
   formatReclaimResearchReport
 } from "./economy-reclaim-research.mjs";
 import { simulateScenario } from "./economy-sim.mjs";
+import { GEMS } from "../src/js/data/gems.js";
 
 test("Dust reclaim candidates cover the control, target tiers, and bounded costs", () => {
   assert.equal(RECLAIM_RESEARCH_CANDIDATES.length, 5);
@@ -84,4 +85,32 @@ test("reclamation research reports every profile and formats blocked-time and cu
   const profileHeader = formatted.split("\n").find(line => line.startsWith("| Candidate | Profile |"));
   assert.equal(summaryHeader.split("|").length - 2, 8);
   assert.equal(profileHeader.split("|").length - 2, 13);
+});
+
+test("reclamation research evaluates +4 post-Ruby tiers without mutating live gem data", () => {
+  const liveGemSnapshot = structuredClone(GEMS);
+  const report = createReclaimResearchReport({
+    days: 1,
+    profileKeys: ["dailyCasual", "dailyBuyer30"],
+    extensionDepth: 4
+  });
+
+  assert.equal(report.experiment.extensionDepth, 4);
+  assert.equal(report.experiment.researchOnlyExtensionGems, true);
+  assert.equal(report.experiment.gemCatalog.length, GEMS.length + 4);
+  assert.deepEqual(report.experiment.gemCatalog.slice(0, GEMS.length).map(gem => gem.id),
+    GEMS.map(gem => gem.id));
+  assert.deepEqual(report.experiment.gemCatalog.slice(-4).map(gem => gem.name),
+    ["Diamond", "Alexandrite", "Tanzanite", "Opal"]);
+  assert.deepEqual(GEMS, liveGemSnapshot);
+  assert.equal(report.experiment.liveGemDataMutated, false);
+  assert.equal(report.experiment.liveEconomyMutated, false);
+
+  for (const candidate of report.candidates) {
+    for (const profile of Object.values(candidate.profiles)) {
+      assert.ok(profile.progression.highestGemIndex >= 0);
+      assert.ok(profile.progression.highestGemIndex < GEMS.length + 4);
+    }
+  }
+  assert.ok(report.comparisons["dust-1-high"]);
 });
