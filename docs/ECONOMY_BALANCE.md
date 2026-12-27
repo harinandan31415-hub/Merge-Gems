@@ -308,3 +308,14 @@ The aggregate quality score was 950.22/1,000 for every candidate and control exc
 Both single-mechanism candidates also kept every individual profile's switch rate at or below the no-stabilizer rate and below the 5% ceiling. Each improved the worst-profile switch rate by more than the required one percentage point without changing any measured expansion or Ruby timing. Hysteresis-only was the preferred simplification: it had the lower maximum switch rate of the two single-mechanism options (4.667% versus 4.711%). Minimum hold alone also passed, so the evidence shows that neither mechanism is individually indispensable; one is sufficient. The combined mechanism produces a lower switch rate (3.333%) but its extra minimum-hold control is not needed to satisfy the stated guards.
 
 This result is a research recommendation only. Hysteresis-only replaces the combined pair in the proposed experimental policy, but no live gameplay economy, purchase configuration, or player-facing behaviour was changed. The simulator records `economyConfigurationOptimized: false` and `liveEconomyMutated: false`.
+
+
+### Hysteresis-only robustness and sensitivity follow-up
+
+The previous four-way ablation found that hysteresis alone met the measured score, timing, and switching guards across the eight standard purchase profiles. The next validation isolates whether that conclusion survives a broader activity mix and nearby policy parameters. It evaluates a 3×3 grid: pressure thresholds of 40.625%, 43.75%, and 46.875%, crossed with hysteresis widths of 3.125, 6.25, and 9.375 percentage points. All nine candidates use the same normal and high-pressure purchase orders and omit minimum mode hold.
+
+The profile set retains the eight standard purchase profiles and adds weekday-only sessions, twice-weekly sessions with a slower purchase cadence, a 60-minute daily session, and a 300-taps/minute tap-assisted stress session. Session-based profiles run over the full configured calendar horizon; the three existing continuous activity controls retain their established 24-hour horizon so comparisons remain aligned with those reference scenarios.
+
+Candidates are compared with current per-profile priorities, fixed-policy-037, adaptive-013, pressure-refine-002, and a no-hysteresis baseline. Score guards cover all five controls; measured expansion/Ruby timing guards cover fixed-policy-037, adaptive-013, pressure-refine-002, and the no-hysteresis baseline. Every candidate must keep all profile switch rates at or below 5%, avoid increasing any profile's switch rate relative to no hysteresis, and reduce the maximum profile switch rate by at least one percentage point. Local robustness requires the central 43.75% / 6.25pp configuration and at least one adjacent setting on each sensitivity axis to pass every guard.
+
+This is a simulator-only stress test. It does not alter live economy rules, purchase settings, or player-facing game behaviour.

@@ -154,3 +154,11 @@
 - All four candidates scored 950.22 with a worst-profile score of 910; all score and measured timing guards passed for both single-mechanism variants. The no-stabilizer variant reached 6.540% maximum profile switching and failed the 5% ceiling.
 - Hysteresis-only reached 4.667% maximum switching (1.873pp better than no stabilization); minimum-hold-only reached 4.711% (1.829pp better). Both remained non-increasing in switch rate for every profile and preserved measured expansion/Ruby timing. The combined configuration reached 3.333%.
 - The experiment therefore supports a simpler research recommendation using hysteresis alone; minimum hold is not required for the measured guards. This is research-only: no live economy or player-facing purchase behaviour was changed.
+
+
+## 2026-12-27 — Hysteresis-only pressure robustness matrix
+
+- Added a nine-candidate 3×3 sensitivity matrix for occupancy thresholds (40.625%, 43.75%, 46.875%) and hysteresis widths (3.125pp, 6.25pp, 9.375pp), with minimum mode hold disabled for every candidate.
+- Expanded the standard eight-profile set with weekday-only, twice-weekly/slow-purchase, 60-minute daily-session, and tap-assisted 300-taps/minute stress profiles.
+- Added hard score, expansion/Ruby timing, per-profile switch-rate, 5% ceiling, and local-neighbourhood robustness gates against the current, fixed, adaptive-013, pressure-refine-002, and no-hysteresis controls.
+- Added deterministic tests, a README command, and a CI artifact upload. The experiment remains simulator-only; its measured outcome will be recorded after the full 30-day CI run.

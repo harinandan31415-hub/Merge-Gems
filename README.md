@@ -52,6 +52,9 @@ node tools/economy-adaptive-pressure-refine.mjs --days 30
 # Isolate hysteresis and minimum mode hold across all eight 30-day profiles
 node tools/economy-adaptive-pressure-stability-ablation.mjs --days 30
 
+# Stress-test hysteresis-only pressure control across activity patterns and a 3×3 sensitivity grid
+node tools/economy-adaptive-pressure-robustness.mjs --days 30
+
 # Search contextual policies using capacity, sessions, tap activity, affordability, and mode stability
 node tools/economy-contextual-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
 
