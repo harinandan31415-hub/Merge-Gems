@@ -10,6 +10,7 @@ import {
   createPurchasePolicyReport,
   evaluatePurchasePolicyProfile,
   generatePurchasePolicies,
+  getProfileRelevantUpgradeIds,
   scorePurchasePolicyScenario
 } from "./economy-policy-optimize.mjs";
 import { LONG_HORIZON_PROFILES } from "./economy-long-horizon.mjs";
@@ -63,7 +64,25 @@ test("policy scoring uses profile-relevant upgrade levels and classifies the kno
   const withTap = scorePurchasePolicyScenario(result, tapProfile, CURRENT_RULES);
   assert.equal(noTap.score, 1000);
   assert.equal(withTap.score, 985);
+  assert.deepEqual(getProfileRelevantUpgradeIds(noTapProfile), ["space", "speed", "income"]);
+  assert.deepEqual(getProfileRelevantUpgradeIds(tapProfile), ["space", "speed", "income", "tap"]);
   assert.equal(noTap.boardLock.status, "known-content-ceiling");
+});
+
+test("irrelevant generator-tap purchases reduce a no-tap profile's purchase-efficiency score", () => {
+  const result = {
+    highestGem: "Ruby",
+    capacity: 16,
+    maxBlockedFullStreakMinutes: 0,
+    upgradeLevels: { space: 8, speed: 8, income: 4, tap: 13 },
+    totalSpent: 1_000,
+    purchaseEvents: [{ upgrade: "tap", cost: 250 }]
+  };
+  const scored = scorePurchasePolicyScenario(result, { tapsPerMinute: 0 }, CURRENT_RULES);
+  assert.equal(scored.irrelevantUpgradeSpend, 250);
+  assert.equal(scored.purchaseEfficiency, 0.75);
+  assert.equal(scored.components.purchaseEfficiency, 75);
+  assert.equal(scored.score, 975);
 });
 
 test("profile evaluator preserves the current control and applies the same economy to a policy candidate", () => {
@@ -118,4 +137,45 @@ test("purchase-policy report validates coarse horizon, finalist count, and final
   assert.throws(() => createPurchasePolicyReport({ coarseDays: 6 }), /7 to 14/);
   assert.throws(() => createPurchasePolicyReport({ days: 0 }), /1 to 60/);
   assert.throws(() => createPurchasePolicyReport({ finalistCount: 9 }), /0 to 8/);
+});
+
+
+test("candidate policies omit generator-tap upgrades for profiles that never tap", () => {
+  const noTapProfile = LONG_HORIZON_PROFILES.find(item => item.key === "dailyBuyer");
+  const policy = {
+    id: "tap-first-but-profile-aware",
+    order: ["tap", "space", "speed", "income"],
+    reserveSpaceFraction: 0
+  };
+  const result = evaluatePurchasePolicyProfile(noTapProfile, policy, { days: 1 });
+  assert.deepEqual(result.purchases.eligibleUpgradeIds, ["space", "speed", "income"]);
+  assert.deepEqual(result.purchases.policy.order, ["space", "speed", "income"]);
+  assert.equal(result.purchases.upgradeLevels.tap, 0);
+  assert.equal(result.purchases.events.some(event => event.upgrade === "tap"), false);
+  assert.equal(result.purchases.irrelevantUpgradeSpend, 0);
+  assert.equal(result.purchases.purchaseEfficiency, 1);
+
+  const tapProfile = LONG_HORIZON_PROFILES.find(item => item.key === "autoTapBuyer");
+  const tapResult = evaluatePurchasePolicyProfile(tapProfile, policy, {
+    days: 1,
+    hoursOverride: 0.5
+  });
+  assert.deepEqual(tapResult.purchases.eligibleUpgradeIds, ["space", "speed", "income", "tap"]);
+  assert.ok(tapResult.purchases.events.some(event => event.upgrade === "tap"));
+});
+
+test("profile-relevant max levels produce an explicit stop time without pretending every game upgrade is maxed", () => {
+  const profile = LONG_HORIZON_PROFILES.find(item => item.key === "dailyBuyer");
+  const result = evaluatePurchasePolicyProfile(profile, {
+    id: "no-generator-tap-policy",
+    order: ["space", "speed", "income", "tap"],
+    reserveSpaceFraction: 0
+  }, { days: 30 });
+  assert.equal(result.purchases.allRelevantUpgradesMaxed, true);
+  assert.equal(result.purchases.allGameUpgradesMaxed, false);
+  assert.ok(result.purchases.firstAllRelevantUpgradesMaxedMinute > 0);
+  assert.equal(result.purchases.stopReason, "profile-relevant-upgrades-maxed");
+  assert.equal(result.purchases.upgradeLevels.tap, 0);
+  assert.ok(result.purchases.postMaxWindowMinutes > 0);
+  assert.ok(result.purchases.events.every(event => event.upgrade !== "tap"));
 });

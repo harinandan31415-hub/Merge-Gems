@@ -85,6 +85,15 @@ export function generatePurchasePolicies({
   return policies;
 }
 
+export function getProfileRelevantUpgradeIds(profile) {
+  if (!profile || typeof profile !== "object") {
+    throw new TypeError("A player activity profile is required.");
+  }
+  return PURCHASE_POLICY_UPGRADES.filter(id =>
+    id !== "tap" || Number(profile.tapsPerMinute ?? 0) > 0
+  );
+}
+
 export function scorePurchasePolicyScenario(result, profile, rules = CURRENT_RULES) {
   const highestGemIndex = GEM_INDEX.get(result.highestGem) ?? -1;
   const progression = clamp((highestGemIndex + 1) / GEMS.length, 0, 1);
@@ -97,11 +106,12 @@ export function scorePurchasePolicyScenario(result, profile, rules = CURRENT_RUL
     ? clamp(1 - boardLock.longestStreakMinutes / 120, 0, 1)
     : 1;
 
+  const eligibleUpgradeIds = getProfileRelevantUpgradeIds(profile);
   const weights = {
     space: 0.35,
     speed: 0.25,
     income: 0.25,
-    tap: Number(profile.tapsPerMinute ?? 0) > 0 ? 0.15 : 0
+    tap: eligibleUpgradeIds.includes("tap") ? 0.15 : 0
   };
   const totalWeight = Object.values(weights).reduce((sum, value) => sum + value, 0);
   const usefulUpgrades = Object.entries(weights).reduce((sum, [id, weight]) => {
@@ -111,16 +121,32 @@ export function scorePurchasePolicyScenario(result, profile, rules = CURRENT_RUL
     return sum + weight * clamp(level / maximum, 0, 1);
   }, 0) / totalWeight;
 
+  const purchaseEvents = Array.isArray(result.purchaseEvents) ? result.purchaseEvents : [];
+  const eventSpend = purchaseEvents.reduce((sum, event) => sum + Number(event.cost ?? 0), 0);
+  const totalSpent = Number.isFinite(Number(result.totalSpent))
+    ? Number(result.totalSpent)
+    : eventSpend;
+  const irrelevantUpgradeSpend = purchaseEvents
+    .filter(event => !eligibleUpgradeIds.includes(event.upgrade))
+    .reduce((sum, event) => sum + Number(event.cost ?? 0), 0);
+  const purchaseEfficiency = totalSpent > 0
+    ? clamp(1 - irrelevantUpgradeSpend / totalSpent, 0, 1)
+    : 1;
+
   const components = {
-    progression: round(progression * 500, 2),
-    capacity: round(capacity * 200, 2),
-    boardRecovery: round(boardRecovery * 200, 2),
-    relevantUpgradeCoverage: round(usefulUpgrades * 100, 2)
+    progression: round(progression * 450, 2),
+    capacity: round(capacity * 175, 2),
+    boardRecovery: round(boardRecovery * 175, 2),
+    relevantUpgradeCoverage: round(usefulUpgrades * 100, 2),
+    purchaseEfficiency: round(purchaseEfficiency * 100, 2)
   };
   return {
     score: round(Object.values(components).reduce((sum, value) => sum + value, 0), 2),
     highestGemIndex,
     boardLock,
+    eligibleUpgradeIds,
+    irrelevantUpgradeSpend: round(irrelevantUpgradeSpend, 2),
+    purchaseEfficiency: round(purchaseEfficiency, 4),
     components
   };
 }
@@ -175,6 +201,7 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
     throw new RangeError("Hour override must be positive and finite.");
   }
   const hours = hoursOverride ?? profileHours(profile, { days });
+  const eligibleUpgradeIds = getProfileRelevantUpgradeIds(profile);
   const scenario = {
     ...profile,
     rules,
@@ -186,7 +213,7 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
   if (policy) {
     scenario.purchaseOrder = [];
     scenario.purchasePolicy = {
-      order: validateOrder(policy.order),
+      order: validateOrder(policy.order).filter(id => eligibleUpgradeIds.includes(id)),
       reserveSpaceFraction: policy.reserveSpaceFraction ?? 0,
       purchasesPerMinute: profile.purchasesPerMinute ?? 1
     };
@@ -196,6 +223,25 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
   const scored = scorePurchasePolicyScenario(result, profile, rules);
   const firstSpaceEvent = result.purchaseEvents.find(event => event.upgrade === "space") ?? null;
   const firstAllMaxedMinute = result.firstAllUpgradesMaxedMinute;
+  const relevantMaxEvents = eligibleUpgradeIds.map(id => {
+    const maxLevel = rules.upgrades[id].maxLevel;
+    const event = result.purchaseEvents.slice().reverse()
+      .find(item => item.upgrade === id && item.level >= maxLevel);
+    return { id, event };
+  });
+  const allRelevantUpgradesMaxed = eligibleUpgradeIds.every(id =>
+    (result.upgradeLevels[id] ?? 0) >= rules.upgrades[id].maxLevel
+  );
+  const firstAllRelevantUpgradesMaxedSecond = allRelevantUpgradesMaxed
+    ? Math.max(0, ...relevantMaxEvents.map(item => item.event?.timeSeconds ?? 0))
+    : null;
+  const firstAllRelevantUpgradesMaxedMinute = firstAllRelevantUpgradesMaxedSecond === null
+    ? null
+    : round(firstAllRelevantUpgradesMaxedSecond / 60, 2);
+  const discoveriesAfterRelevantMax = firstAllRelevantUpgradesMaxedSecond === null
+    ? []
+    : result.discoveryTimeline.filter(event => event.timeSeconds > firstAllRelevantUpgradesMaxedSecond)
+      .map(event => ({ gem: event.gem, timeSeconds: event.timeSeconds, minute: event.minute }));
   return {
     profile: {
       key: profile.key,
@@ -226,17 +272,22 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
     },
     purchases: {
       policy: result.purchasePolicy,
+      eligibleUpgradeIds,
       count: result.purchaseEvents.length,
       firstExpansionMinute: firstSpaceEvent?.minute ?? null,
       firstExpansionSecond: firstSpaceEvent?.timeSeconds ?? null,
+      allRelevantUpgradesMaxed: allRelevantUpgradesMaxed,
+      firstAllRelevantUpgradesMaxedMinute,
       firstAllUpgradesMaxedMinute: firstAllMaxedMinute,
+      allGameUpgradesMaxed: result.allUpgradesMaxed,
       lastPurchaseMinute: result.lastUpgradePurchaseMinute,
-      stopReason: result.allUpgradesMaxed
-        ? "all-upgrades-maxed"
-        : "horizon-ended-before-all-upgrades-maxed",
-      postMaxWindowMinutes: firstAllMaxedMinute === null
+      stopReason: allRelevantUpgradesMaxed
+        ? "profile-relevant-upgrades-maxed"
+        : "horizon-ended-before-profile-relevant-upgrades-maxed",
+      postMaxWindowMinutes: firstAllRelevantUpgradesMaxedMinute === null
         ? null
-        : round(Math.max(0, hours * 60 - firstAllMaxedMinute), 2),
+        : round(Math.max(0, hours * 60 - firstAllRelevantUpgradesMaxedMinute), 2),
+      discoveriesAfterAllRelevantUpgradesMaxed: discoveriesAfterRelevantMax,
       discoveriesAfterAllUpgradesMaxed: firstAllMaxedMinute === null
         ? []
         : result.discoveryTimeline
@@ -245,6 +296,8 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
       reserveSkips: result.purchasePolicyReserveSkips,
       upgradeLevels: result.upgradeLevels,
       upgradePurchases: result.upgradePurchases,
+      irrelevantUpgradeSpend: scored.irrelevantUpgradeSpend,
+      purchaseEfficiency: scored.purchaseEfficiency,
       events: result.purchaseEvents
     },
     board: {
@@ -399,10 +452,11 @@ export function createPurchasePolicyReport({
       finalistCount: finalistResults.length,
       crossProfileAggregation: "0.65 × mean profile score + 0.35 × worst profile score",
       scoreWeights: {
-        progression: 500,
-        capacity: 200,
-        boardRecovery: 200,
-        relevantUpgradeCoverage: 100
+        progression: 450,
+        capacity: 175,
+        boardRecovery: 175,
+        relevantUpgradeCoverage: 100,
+        purchaseEfficiency: 100
       },
       coarseSimulationCount: (policies.length + 1) * searchProfiles.length,
       finalSimulationCount: (finalistResults.length + 1) * finalProfiles.length,
@@ -452,10 +506,34 @@ export function formatPurchasePolicyReport(report) {
   });
   lines.push(
     "",
+    "### Coarse leaders by profile",
+    "",
+    "| Profile | Best observed policy | Reserve | Score | Current | Delta |",
+    "| --- | --- | ---: | ---: | ---: | ---: |"
+  );
+  for (const [profile, leader] of Object.entries(report.coarseProfileLeaders)) {
+    lines.push("| " + profile + " | " + (leader.policy ? leader.policy.order.join(" → ") : "Current control")
+      + " | " + (leader.policy ? Math.round(leader.policy.reserveSpaceFraction * 100) + "%" : "—")
+      + " | " + leader.qualityScore + " | " + leader.currentPolicyScore
+      + " | " + leader.improvementOverCurrentPolicy + " |");
+  }
+  lines.push(
+    "",
     "## Final evaluation",
     "",
-    "Current per-profile policy score: " + report.control.final.qualityScore + "/1000."
+    "Current per-profile policy score: " + report.control.final.qualityScore + "/1000.",
+    "",
+    "### Final leaders by profile",
+    "",
+    "| Profile | Best observed policy | Reserve | Score | Current | Delta |",
+    "| --- | --- | ---: | ---: | ---: | ---: |"
   );
+  for (const [profile, leader] of Object.entries(report.finalProfileLeaders)) {
+    lines.push("| " + profile + " | " + (leader.policy ? leader.policy.order.join(" → ") : "Current control")
+      + " | " + (leader.policy ? Math.round(leader.policy.reserveSpaceFraction * 100) + "%" : "—")
+      + " | " + leader.qualityScore + " | " + leader.currentPolicyScore
+      + " | " + leader.improvementOverCurrentPolicy + " |");
+  }
   if (report.recommendation) {
     lines.push(
       "Best policy: " + report.recommendation.candidateId + " — "

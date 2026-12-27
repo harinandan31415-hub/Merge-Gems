@@ -1,3 +1,10 @@
+## 2026-12-27 — Profile-aware upgrade eligibility and spending efficiency
+
+- Reviewed the first complete 72-policy CI artifact. It showed that the existing fixed-priority control buys all 13 generator-tap levels even for profiles that never use generator taps; the first score version did not account for that opportunity cost.
+- Candidate policies now exclude tap upgrades when a profile has zero generator taps, while the control remains an exact reproduction of the current behaviour. Manual board actions do not make generator-tap upgrades relevant.
+- Added a 100-point purchase-efficiency component based on spending directed to eligible upgrades, plus explicit profile-relevant max-level and stop-time reporting distinct from the game's all-upgrades-maxed state.
+- Added regression tests for tap eligibility, irrelevant spend penalties, tap-assisted profiles, and the no-tap profile stop condition. Live economy data and live purchase behaviour remain unchanged.
+
 ## 2026-12-27 — Automated upgrade purchase-strategy optimization
 
 - Extended the shared deterministic simulator with a declarative purchase-policy option and a configurable reserve for the next workbench expansion. The reserve is a bounded fraction of the next space-upgrade cost, is recorded on purchases, and stops applying once capacity is maxed; legacy ordered-purchase scenarios remain compatible.
