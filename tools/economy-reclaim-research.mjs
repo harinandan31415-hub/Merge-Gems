@@ -227,12 +227,12 @@ export function formatReclaimResearchReport(report) {
   ];
   for (const candidate of report.candidates) {
     if (candidate.id === "no-reclaim") {
-      lines.push("| " + candidate.id + " | — | — | — | 0 | 0 |");
+      lines.push("| " + candidate.id + " | — | — | — | 0 | 0 | 0 | 0 |");
       continue;
     }
     const comparison = report.comparisons[candidate.id];
     lines.push("| " + candidate.id + " | " + comparison.profilesWithLessBlockedTime
-      + " | " + comparison.profilesWithHigherGem
+      + " | " + comparison.profilesWithHigherGemProgress
       + " | " + comparison.profilesWithoutRecoverableLock
       + " | " + comparison.totalRecycledGems
       + " | " + comparison.totalDustSpent
@@ -248,6 +248,7 @@ export function formatReclaimResearchReport(report) {
         + " | " + profile.progression.highestGem
         + " | " + profile.board.boardLockStatus
         + " | " + profile.board.blockedFullMinutes
+        + " | " + (candidate.id === "no-reclaim" ? 0 : report.comparisons[candidate.id].profiles[key].blockedFullMinutesReductionPercent)
         + " | " + profile.board.maxBlockedFullStreakMinutes
         + " | " + profile.dust.recycledGems
         + " | " + profile.dust.spent
