@@ -111,6 +111,10 @@ function createScenarioState(rules) {
     totalSpent: 0,
     dust: 0,
     dustSpent: 0,
+    dustExpansionSpent: 0,
+    dustExpansions: 0,
+    lastDustExpansionSecond: null,
+    maxCapacity: rules.maxCapacity,
     recycledGems: 0,
     recycledGemCounts: {},
     lastBoardRecoverySecond: null,
@@ -214,7 +218,7 @@ function openAndMerge(state, catalog) {
   }
 }
 
-function performBoardAction(state, catalog, reclaimPolicy = null) {
+function performBoardAction(state, catalog, reclaimPolicy = null, dustExpansionPolicy = null) {
   // One simulated board click: open the oldest crate first; once no crates
   // remain, select a matching gem (first click) and merge it (second click).
   const crateIndex = state.cells.findIndex(cell => cell?.type === "crate");
@@ -258,6 +262,17 @@ function performBoardAction(state, catalog, reclaimPolicy = null) {
     state.lastProgressActiveSeconds = state.activeSeconds;
     return "merge";
   }
+  if (dustExpansionPolicy && isFull(state) && !hasMergeablePair(state, catalog)
+    && state.capacity < state.maxCapacity && state.dust >= dustExpansionPolicy.costDust) {
+    state.capacity++;
+    state.dust -= dustExpansionPolicy.costDust;
+    state.dustExpansionSpent += dustExpansionPolicy.costDust;
+    state.dustExpansions++;
+    state.lastDustExpansionSecond = state.timeSeconds;
+    state.selectedGem = null;
+    return "expand";
+  }
+
   if (reclaimPolicy && isFull(state) && !hasMergeablePair(state, catalog)
     && state.dust >= reclaimPolicy.costDust) {
     const candidates = state.cells.map((cell, index) => ({
@@ -682,7 +697,8 @@ export function simulateScenario({
   name = "scenario",
   gemDefinitions = GEMS,
   startingGem = STARTING_GEM,
-  reclaimPolicy = null
+  reclaimPolicy = null,
+  dustExpansionPolicy = null
 } = {}) {
   if (!["continuous", "idle", "session"].includes(activity)) {
     throw new RangeError("Activity must be continuous, idle, or session.");
@@ -720,6 +736,14 @@ export function simulateScenario({
       costDust: reclaimPolicy.costDust,
       strategy: reclaimPolicy.strategy
     };
+  }
+  let resolvedDustExpansionPolicy = null;
+  if (dustExpansionPolicy !== null) {
+    if (!dustExpansionPolicy || typeof dustExpansionPolicy !== "object" || Array.isArray(dustExpansionPolicy)
+      || !Number.isInteger(dustExpansionPolicy.costDust) || dustExpansionPolicy.costDust < 1) {
+      throw new RangeError("Dust expansion policy requires a positive integer Dust cost.");
+    }
+    resolvedDustExpansionPolicy = { costDust: dustExpansionPolicy.costDust };
   }
   const state = createScenarioState(rules);
   const duration = Math.max(1, Math.floor(hours * 60 * 60));
@@ -769,7 +793,7 @@ export function simulateScenario({
         const actions = Math.floor(state.actionFraction + 1e-9);
         state.actionFraction -= actions;
         for (let action = 0; action < actions; action++) {
-          const result = performBoardAction(state, catalog, resolvedReclaimPolicy);
+          const result = performBoardAction(state, catalog, resolvedReclaimPolicy, resolvedDustExpansionPolicy);
           if (result !== "none") {
             state.boardActions++;
             state.lastInteractionSecond = second;
@@ -853,6 +877,9 @@ export function simulateScenario({
     recycledGems: state.recycledGems,
     recycledGemCounts: { ...state.recycledGemCounts },
     dustSpent: state.dustSpent,
+    dustExpansions: state.dustExpansions,
+    dustExpansionSpent: state.dustExpansionSpent,
+    lastDustExpansionMinute: state.lastDustExpansionSecond === null ? null : round(state.lastDustExpansionSecond / 60, 2),
     lastBoardRecoveryMinute: state.lastBoardRecoverySecond === null ? null : round(state.lastBoardRecoverySecond / 60, 2),
     highestGem: highestGem < 0 ? "None" : catalog.gemDefinitions[highestGem].name,
     firstDiscoveryMinutes: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [catalog.gemById.get(id).name, round(seconds / 60, 2)])),
