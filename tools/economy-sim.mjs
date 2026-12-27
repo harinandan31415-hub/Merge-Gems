@@ -361,9 +361,11 @@ function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinu
       ...(expansionOccupancyThreshold === undefined ? {} : { expansionOccupancyThreshold }),
       ...(lowFrequencyWeeklyMinutesThreshold === undefined ? {} : { lowFrequencyWeeklyMinutesThreshold }),
       ...(tapActivityThreshold === undefined ? {} : { tapActivityThreshold }),
-      occupancyHysteresis,
-      minimumModeHoldPurchases,
-      contextual
+      ...(contextual ? {
+        occupancyHysteresis,
+        minimumModeHoldPurchases,
+        contextual: true
+      } : {})
     };
   }
   return {
