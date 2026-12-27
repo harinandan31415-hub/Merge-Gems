@@ -119,7 +119,12 @@ function compareToControl(control, candidate) {
       highestGemIndexGain: current.progression.highestGemIndex - base.progression.highestGemIndex,
       highestGemBefore: base.progression.highestGem,
       highestGemAfter: current.progression.highestGem,
+      baselineBlockedFullMinutes: base.board.blockedFullMinutes,
+      candidateBlockedFullMinutes: current.board.blockedFullMinutes,
       blockedFullMinutesReduction: Number((base.board.blockedFullMinutes - current.board.blockedFullMinutes).toFixed(2)),
+      blockedFullMinutesReductionPercent: base.board.blockedFullMinutes > 0
+        ? Number(((base.board.blockedFullMinutes - current.board.blockedFullMinutes) / base.board.blockedFullMinutes * 100).toFixed(2))
+        : 0,
       maximumBlockedStreakReduction: Number((base.board.maxBlockedFullStreakMinutes - current.board.maxBlockedFullStreakMinutes).toFixed(2)),
       baselineBoardLockStatus: base.board.boardLockStatus,
       candidateBoardLockStatus: current.board.boardLockStatus,
@@ -127,21 +132,34 @@ function compareToControl(control, candidate) {
       DustSpent: current.dust.spent,
       endingDust: current.dust.ending,
       additionalCoinsEarned: Number((current.economy.totalEarned - base.economy.totalEarned).toFixed(2)),
+      additionalCoinsSpent: Number((current.economy.totalSpent - base.economy.totalSpent).toFixed(2)),
+      endingCoinsDifference: Number((current.economy.endingCoins - base.economy.endingCoins).toFixed(2)),
       meaningfulProgressMinute: current.progression.lastProgressMinute,
+      meaningfulProgressMinuteDifference: current.progression.lastProgressMinute === null
+        || base.progression.lastProgressMinute === null
+        ? null
+        : Number((current.progression.lastProgressMinute - base.progression.lastProgressMinute).toFixed(2)),
       activeMinutesSinceLastProgress: current.progression.activeMinutesSinceLastProgress
     };
   }
+  const values = Object.values(profiles);
   return {
     profiles,
-    profilesWithLessBlockedTime: Object.values(profiles).filter(item => item.blockedFullMinutesReduction > 0).length,
-    profilesWithHigherGemProgress: Object.values(profiles).filter(item => item.highestGemIndexGain > 0).length,
-    profilesWithoutRecoverableLock: Object.values(profiles).filter(item =>
+    profilesWithLessBlockedTime: values.filter(item => item.blockedFullMinutesReduction > 0).length,
+    profilesWithHigherGemProgress: values.filter(item => item.highestGemIndexGain > 0).length,
+    profilesWithoutRecoverableLock: values.filter(item =>
       item.baselineBoardLockStatus === "recoverable-stall" && item.candidateBoardLockStatus !== "recoverable-stall"
     ).length,
-    totalRecycledGems: Object.values(profiles).reduce((sum, item) => sum + item.recycledGems, 0),
-    totalDustSpent: Object.values(profiles).reduce((sum, item) => sum + item.DustSpent, 0),
-    totalBlockedMinutesReduction: Number(Object.values(profiles)
-      .reduce((sum, item) => sum + item.blockedFullMinutesReduction, 0).toFixed(2))
+    totalRecycledGems: values.reduce((sum, item) => sum + item.recycledGems, 0),
+    totalDustSpent: values.reduce((sum, item) => sum + item.DustSpent, 0),
+    totalBlockedMinutesReduction: Number(values
+      .reduce((sum, item) => sum + item.blockedFullMinutesReduction, 0).toFixed(2)),
+    totalAdditionalCoinsEarned: Number(values
+      .reduce((sum, item) => sum + item.additionalCoinsEarned, 0).toFixed(2)),
+    totalAdditionalCoinsSpent: Number(values
+      .reduce((sum, item) => sum + item.additionalCoinsSpent, 0).toFixed(2)),
+    totalEndingCoinsDifference: Number(values
+      .reduce((sum, item) => sum + item.endingCoinsDifference, 0).toFixed(2))
   };
 }
 
@@ -204,8 +222,8 @@ export function formatReclaimResearchReport(report) {
     "",
     "Research-only. The current rules are the control; reclaim actions consume manual board actions and do not count as meaningful gem progression.",
     "",
-    "| Candidate | Profiles with less blocked time | Profiles with higher gem | Recoverable locks removed | Gems recycled | Dust spent |",
-    "| --- | ---: | ---: | ---: | ---: | ---: |"
+    "| Candidate | Profiles with less blocked time | Profiles with higher gem | Recoverable locks removed | Gems recycled | Dust spent | Blocked min reduced | Extra coins earned |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
   ];
   for (const candidate of report.candidates) {
     if (candidate.id === "no-reclaim") {
@@ -217,11 +235,13 @@ export function formatReclaimResearchReport(report) {
       + " | " + comparison.profilesWithHigherGem
       + " | " + comparison.profilesWithoutRecoverableLock
       + " | " + comparison.totalRecycledGems
-      + " | " + comparison.totalDustSpent + " |");
+      + " | " + comparison.totalDustSpent
+      + " | " + comparison.totalBlockedMinutesReduction
+      + " | " + comparison.totalAdditionalCoinsEarned + " |");
   }
   lines.push("", "## Profile-level results", "",
-    "| Candidate | Profile | Highest gem | Board lock | Blocked min | Max blocked streak min | Gems recycled | Dust spent | Ending Dust |",
-    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |");
+    "| Candidate | Profile | Highest gem | Board lock | Blocked min | Blocked reduction % | Max blocked streak min | Gems recycled | Dust spent | Ending Dust | Extra coins earned | Extra coins spent | Ending coins Δ |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const candidate of report.candidates) {
     for (const [key, profile] of Object.entries(candidate.profiles)) {
       lines.push("| " + candidate.id + " | " + key
@@ -231,7 +251,10 @@ export function formatReclaimResearchReport(report) {
         + " | " + profile.board.maxBlockedFullStreakMinutes
         + " | " + profile.dust.recycledGems
         + " | " + profile.dust.spent
-        + " | " + profile.dust.ending + " |");
+        + " | " + profile.dust.ending
+        + " | " + (candidate.id === "no-reclaim" ? 0 : report.comparisons[candidate.id].profiles[key].additionalCoinsEarned)
+        + " | " + (candidate.id === "no-reclaim" ? 0 : report.comparisons[candidate.id].profiles[key].additionalCoinsSpent)
+        + " | " + (candidate.id === "no-reclaim" ? 0 : report.comparisons[candidate.id].profiles[key].endingCoinsDifference) + " |");
     }
   }
   lines.push("", "## Interpretation rules", "",
