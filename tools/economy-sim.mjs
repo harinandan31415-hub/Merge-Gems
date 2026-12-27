@@ -110,6 +110,10 @@ function createScenarioState(rules) {
     totalEarned: 0,
     totalSpent: 0,
     dust: 0,
+    dustSpent: 0,
+    recycledGems: 0,
+    recycledGemCounts: {},
+    lastBoardRecoverySecond: null,
     cells: [],
     capacity: rules.startingCapacity,
     crateProgressMs: 0,
@@ -210,7 +214,7 @@ function openAndMerge(state, catalog) {
   }
 }
 
-function performBoardAction(state, catalog) {
+function performBoardAction(state, catalog, reclaimPolicy = null) {
   // One simulated board click: open the oldest crate first; once no crates
   // remain, select a matching gem (first click) and merge it (second click).
   const crateIndex = state.cells.findIndex(cell => cell?.type === "crate");
@@ -253,6 +257,31 @@ function performBoardAction(state, catalog) {
     state.lastProgressSecond = state.timeSeconds;
     state.lastProgressActiveSeconds = state.activeSeconds;
     return "merge";
+  }
+  if (reclaimPolicy && isFull(state) && !hasMergeablePair(state, catalog)
+    && state.dust >= reclaimPolicy.costDust) {
+    const candidates = state.cells.map((cell, index) => ({
+      index,
+      id: cell?.type,
+      tier: catalog.gemIndex.get(cell?.type) ?? -1
+    })).filter(candidate => candidate.id && candidate.id !== "crate");
+    if (candidates.length) {
+      const selected = candidates.reduce((best, candidate) => {
+        if (!best) return candidate;
+        const higher = reclaimPolicy.strategy === "highest-tier";
+        return (higher ? candidate.tier > best.tier : candidate.tier < best.tier)
+          ? candidate
+          : best;
+      }, null);
+      state.cells.splice(selected.index, 1);
+      state.dust -= reclaimPolicy.costDust;
+      state.dustSpent += reclaimPolicy.costDust;
+      state.recycledGems++;
+      state.recycledGemCounts[selected.id] = (state.recycledGemCounts[selected.id] ?? 0) + 1;
+      state.lastBoardRecoverySecond = state.timeSeconds;
+      state.selectedGem = null;
+      return "recycle";
+    }
   }
   state.selectedGem = null;
   return "none";
@@ -652,7 +681,8 @@ export function simulateScenario({
   purchasesPerMinute = 1,
   name = "scenario",
   gemDefinitions = GEMS,
-  startingGem = STARTING_GEM
+  startingGem = STARTING_GEM,
+  reclaimPolicy = null
 } = {}) {
   if (!["continuous", "idle", "session"].includes(activity)) {
     throw new RangeError("Activity must be continuous, idle, or session.");
@@ -679,6 +709,18 @@ export function simulateScenario({
     purchaseOrder, purchasePolicy, purchasesPerMinute
   }, rules, { activity, weeklyActiveMinutes, tapsPerMinute });
   const catalog = createGemCatalog(gemDefinitions, startingGem);
+  let resolvedReclaimPolicy = null;
+  if (reclaimPolicy !== null) {
+    if (!reclaimPolicy || typeof reclaimPolicy !== "object" || Array.isArray(reclaimPolicy)
+      || !Number.isInteger(reclaimPolicy.costDust) || reclaimPolicy.costDust < 1
+      || !["highest-tier", "lowest-tier"].includes(reclaimPolicy.strategy)) {
+      throw new RangeError("Reclaim policy requires a positive integer Dust cost and a highest-tier or lowest-tier strategy.");
+    }
+    resolvedReclaimPolicy = {
+      costDust: reclaimPolicy.costDust,
+      strategy: reclaimPolicy.strategy
+    };
+  }
   const state = createScenarioState(rules);
   const duration = Math.max(1, Math.floor(hours * 60 * 60));
   const checkpointSeconds = new Map(CHECKPOINT_MINUTES.map(minute => [minute * 60, minute]));
@@ -727,7 +769,7 @@ export function simulateScenario({
         const actions = Math.floor(state.actionFraction + 1e-9);
         state.actionFraction -= actions;
         for (let action = 0; action < actions; action++) {
-          const result = performBoardAction(state, catalog);
+          const result = performBoardAction(state, catalog, resolvedReclaimPolicy);
           if (result !== "none") {
             state.boardActions++;
             state.lastInteractionSecond = second;
@@ -808,6 +850,10 @@ export function simulateScenario({
     interactionMode,
     actionsPerMinute: interactionMode === "manual" ? actionsPerMinute : null,
     boardActions: state.boardActions,
+    recycledGems: state.recycledGems,
+    recycledGemCounts: { ...state.recycledGemCounts },
+    dustSpent: state.dustSpent,
+    lastBoardRecoveryMinute: state.lastBoardRecoverySecond === null ? null : round(state.lastBoardRecoverySecond / 60, 2),
     highestGem: highestGem < 0 ? "None" : catalog.gemDefinitions[highestGem].name,
     firstDiscoveryMinutes: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [catalog.gemById.get(id).name, round(seconds / 60, 2)])),
     firstDiscoverySeconds: Object.fromEntries(Object.entries(state.milestones).map(([id, seconds]) => [catalog.gemById.get(id).name, seconds])),

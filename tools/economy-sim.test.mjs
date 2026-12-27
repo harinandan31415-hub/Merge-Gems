@@ -28,6 +28,41 @@ function upgradeState(coins = 10_000_000) {
   };
 }
 
+test("manual board reclamation consumes Dust, removes one selected gem, and records recovery separately", () => {
+  const base = {
+    hours: 2,
+    activity: "continuous",
+    interactionMode: "manual",
+    actionsPerMinute: 30,
+    tapsPerMinute: 0,
+    name: "dust reclamation regression"
+  };
+  const without = simulateScenario(base);
+  const withHighest = simulateScenario({
+    ...base,
+    reclaimPolicy: { costDust: 1, strategy: "highest-tier" }
+  });
+  assert.equal(without.recycledGems, 0);
+  assert.equal(without.dustSpent, 0);
+  assert.ok(withHighest.recycledGems > 0);
+  assert.equal(withHighest.dustSpent, withHighest.recycledGems);
+  assert.ok(withHighest.dust >= 0);
+  assert.ok(withHighest.lastBoardRecoveryMinute > 0);
+  assert.equal(withHighest.nonFiniteDetected, false);
+});
+
+test("reclamation policy rejects invalid Dust costs and strategies", () => {
+  for (const reclaimPolicy of [
+    { costDust: 0, strategy: "highest-tier" },
+    { costDust: -1, strategy: "lowest-tier" },
+    { costDust: 1.5, strategy: "highest-tier" },
+    { costDust: 1, strategy: "random" },
+    { costDust: 1, strategy: null }
+  ]) {
+    assert.throws(() => simulateScenario({ hours: 0.01, reclaimPolicy }), /Reclaim policy/);
+  }
+});
+
 test("every two-to-one merge preserves total passive income", () => {
   for (const gem of GEMS) {
     if (!gem.mergeInto) continue;
