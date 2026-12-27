@@ -197,3 +197,14 @@
 - Compared highest-tier and lowest-tier sacrifice strategies at 1- and 3-Dust costs; reclamation consumes a manual board action and is tracked separately from meaningful gem progression.
 - Added simulator regression tests, an eight-profile 30-day research runner, and a dedicated CI JSON artifact.
 - No live Dust spending, UI action, gem data, economy parameter, save format, or player-facing behaviour was changed.
+
+
+## 2026-12-27 — Dust-funded board expansion pricing and affordability
+
+- Extended the simulator's research-only Dust expansion policy with optional per-cell escalation and exact expansion cost histories; the default growth factor remains 1, preserving fixed-cost behavior.
+- Expanded the price matrix to ten fixed costs (25–3,200 Dust), four escalating schedules, the current gem catalog, and the research-only +4 post-Ruby catalog.
+- Added deterministic affordability coverage proving that all five 30-day casual/no-purchase controls can trigger a 247-Dust first expansion, but cannot trigger at 248 Dust.
+- Both catalog studies confirm that successful policies recover the five casual board stalls and improve progression, while 248+ fixed costs cannot start the loop. Fixed 25 Dust minimizes the tested Dust sink; escalating and higher fixed costs produce the same progression in the measured scenarios.
+- Added a 96-simulation purchase-impact study crossing three daily session lengths, four purchase priorities, four Dust expansion policies, and current/+4 catalogs.
+- The purchase-impact study shows that Income/Speed-first players who defer Space can use Dust expansion to continue progression, but the additional coin income remains unspent after those existing upgrades are maxed. Space-first (or Income/Speed/Space) buyers max the existing 16-cell capacity with paid upgrades and do not trigger Dust expansion.
+- Recorded both analyses and method caveats in `docs/ECONOMY_BALANCE.md`. All work is research-only; no live economy values, gem definitions, save format, browser UI, or player-facing behavior changed.
