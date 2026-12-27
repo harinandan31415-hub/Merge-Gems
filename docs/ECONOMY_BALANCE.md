@@ -370,3 +370,42 @@ Interpretation must remain separated by bottleneck:
 - A promising content depth still needs player-facing design review, gemstone-fact review, UI work, save compatibility review, and separate browser QA before implementation.
 
 All candidates are research-only. The experiment does not mutate live game data or recommend a live rule change automatically.
+
+
+### 2026-12-27 post-Ruby extension result
+
+The 30-day research-only comparison completed across ten activity profiles and four gem catalogs (0, +2, +4, and +6 tiers). The simulator fingerprint was `c0462977335dcdbede875eea295e20fa81a0a221722c99a2602f40ba04220985`. All original discovery timestamps, including Ruby, remained identical across all extension depths. The live gem data, economy configuration, and player-facing rules were not mutated.
+
+| Added tiers | Total gem tiers | Profiles reaching any added tier | Profiles reaching the candidate's final added tier | Content-ceiling profiles at horizon | Baseline ceiling profiles deferred |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 10 | 0 | 0 | 5 | 0 |
+| 2 | 12 | 5 | 4 | 2 | 3 |
+| 4 | 14 | 5 | 4 | 1 | 4 |
+| 6 | 16 | 5 | 1 | 0 | 5 |
+
+The five baseline content-ceiling profiles were the 30-minute daily buyer, continuous manual buyer, continuous auto-handler buyer, 30-taps/minute auto-tap buyer, and 300-taps/minute stress profile.
+
+The +4 candidate is the strongest initial scope hypothesis for ordinary intensive/automated activity in the tested horizons:
+
+- The 30-minute daily buyer reached Diamond by day 30 and did not hit a content ceiling.
+- Continuous manual and no-tap auto buyers reached Opal during their 24-hour runs, with no terminal board lock.
+- The 30-taps/minute auto-tap buyer reached Opal and had only a 5.12-minute maximum blocked streak, below the 15-minute prolonged-lock classification threshold.
+- The deliberate 300-taps/minute stress profile still reached the content ceiling, although its longest blocked streak fell from 385.42 to 163.38 minutes.
+
+The +6 candidate prevented a classified content ceiling in all five baseline ceiling profiles within their respective horizons. However, only the 300-taps/minute stress profile reached the sixth added tier (Spinel); the 30-taps/minute auto-tap profile reached Tourmaline, and manual/auto buyers reached Opal. This suggests that +6 primarily adds headroom for extreme throughput rather than content most tested profiles consume within their run.
+
+**A larger chain does not solve the casual board-stall problem.** The five-minute daily no-purchase profile remained at Sapphire with a recoverable eight-cell board stall for exactly 12,958.12 simulated minutes at every extension depth. The five-minute buyer, 15-minute buyer, three-day buyer, and weekend buyer did not discover post-Ruby content during this 30-day run. Their outcomes are constrained by active interaction, purchase participation, or not yet reaching Ruby—not by the absence of post-Ruby merge destinations.
+
+There is also a material economy side effect. Because additional merge destinations let the board continue processing crates rather than remaining terminally blocked, total earned coins rose even though all live economy inputs were fixed. Relative to the current chain, the +4 candidate increased 30-day/24-hour earned currency by:
+
+| Profile | Earned currency change |
+| --- | ---: |
+| 30-minute daily buyer | +3.0% |
+| Continuous manual buyer | +47.6% |
+| Continuous auto-handler buyer | +47.9% |
+| 30-taps/minute auto-tap buyer | +224.6% |
+| 300-taps/minute stress | +473.5% |
+
+The +6 candidate raised the stress-profile earned currency by +557.6% relative to the current chain. These are deterministic simulator results, not player telemetry. They demonstrate that a content extension also changes long-run currency supply and must be evaluated alongside future shop sinks, upgrades, and rewards.
+
+**Research direction, not a live recommendation:** carry +4 forward as the initial content-depth candidate; retain +6 as an extreme-throughput comparison. Do not select final tier identities, facts, rewards, or live income tuning yet. The next separate investigation should target recoverable board stalls for casual/no-purchase play, including whether the currently unused Crystal Dust can support a carefully bounded board-recovery action. Any such action must be simulated independently and together with the post-Ruby extension before changing gameplay.

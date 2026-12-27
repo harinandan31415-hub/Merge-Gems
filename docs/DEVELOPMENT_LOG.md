@@ -179,3 +179,13 @@
 - Added deterministic tests for catalog validation, doubled-income merge progression, original discovery-time preservation, and no mutation of live gem/economy data.
 - Added the research test and a 30-day JSON artifact to the `v1-next` CI workflow.
 - The research uses placeholders only. No game economy settings, live gem definitions, player-facing behaviour, or save data were changed.
+
+
+## 2026-12-27 — Post-Ruby content-depth experiment result
+
+- Completed a 30-day, four-depth (+0/+2/+4/+6) comparison across ten casual, regular, intensive, and automated profiles (40 deterministic simulations).
+- All original pre-Ruby discovery timestamps remained identical. The +4 candidate deferred 4 of 5 baseline content ceilings; +6 deferred all 5, but only the 300-taps/minute stress profile reached the sixth added tier.
+- The five-minute daily no-purchase profile remained at the same recoverable eight-cell Sapphire stall at every depth, proving that extra content does not solve the casual board-recovery bottleneck.
+- Recorded a significant earned-currency side effect: +4 raised total earned coins by 47.6%–473.5% in the continuous/manual/automated intensive profiles; +6 raised the explicit stress profile by 557.6%. All figures are simulator output, not player telemetry.
+- Carry +4 forward as an initial content-depth research candidate, not a live design decision. Next investigate a bounded Crystal-Dust-powered board-recovery mechanic separately.
+- No live economy values, gem definitions, save data, UI, or player-facing behaviour changed.
