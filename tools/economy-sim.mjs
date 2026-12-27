@@ -92,6 +92,12 @@ function createScenarioState(rules) {
     incomeMultiplierCapReached: false,
     purchaseEvents: [],
     purchasePolicyReserveSkips: 0,
+    adaptivePolicyDecisionCount: 0,
+    adaptivePolicyModeSwitches: 0,
+    adaptivePolicyLastModeSwitchDecision: 0,
+    adaptivePolicyMode: null,
+    adaptivePolicyModeCounts: {},
+    adaptivePolicyModeSwitchEvents: [],
     sessionCount: 0,
     activeSeconds: 0,
     offlineProcessedSeconds: 0,
@@ -292,7 +298,7 @@ function validatePurchaseOrder(order, rules, label = "Purchase order") {
   return [...order];
 }
 
-function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinute }, rules) {
+function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinute }, rules, activityContext = {}) {
   if (purchasePolicy !== null && (typeof purchasePolicy !== "object" || Array.isArray(purchasePolicy))) {
     throw new TypeError("Purchase policy must be an object or null.");
   }
@@ -311,27 +317,154 @@ function resolvePurchasePolicy({ purchaseOrder, purchasePolicy, purchasesPerMinu
     if (!Number.isFinite(occupancyThreshold) || occupancyThreshold <= 0 || occupancyThreshold > 1) {
       throw new RangeError("Adaptive occupancy threshold must be greater than 0 and no greater than 1.");
     }
+    const highPressureOrder = validatePurchaseOrder(config.highPressureOrder, rules, "High-pressure purchase order");
+    const optionalOrderKeys = ["expansionOrder", "lowFrequencyOrder", "tapIntensiveOrder"];
+    const optionalOrders = {};
+    for (const key of optionalOrderKeys) {
+      if (config[key] !== undefined) optionalOrders[key] = validatePurchaseOrder(config[key], rules, key);
+    }
+    const contextual = [
+      "expansionOccupancyThreshold",
+      "lowFrequencyWeeklyMinutesThreshold",
+      "tapActivityThreshold"
+    ].some(key => config[key] !== undefined);
+    if (contextual && (!optionalOrders.expansionOrder || !optionalOrders.lowFrequencyOrder || !optionalOrders.tapIntensiveOrder)) {
+      throw new TypeError("Contextual adaptive policies require expansion, low-frequency, and tap-intensive orders.");
+    }
+    const expansionOccupancyThreshold = config.expansionOccupancyThreshold;
+    if (expansionOccupancyThreshold !== undefined
+      && (!Number.isFinite(expansionOccupancyThreshold) || expansionOccupancyThreshold <= 0 || expansionOccupancyThreshold > 1)) {
+      throw new RangeError("Expansion occupancy threshold must be greater than 0 and no greater than 1.");
+    }
+    const lowFrequencyWeeklyMinutesThreshold = config.lowFrequencyWeeklyMinutesThreshold;
+    if (lowFrequencyWeeklyMinutesThreshold !== undefined
+      && (!Number.isFinite(lowFrequencyWeeklyMinutesThreshold) || lowFrequencyWeeklyMinutesThreshold < 0)) {
+      throw new RangeError("Low-frequency weekly activity threshold must be non-negative and finite.");
+    }
+    const tapActivityThreshold = config.tapActivityThreshold;
+    if (tapActivityThreshold !== undefined
+      && (!Number.isFinite(tapActivityThreshold) || tapActivityThreshold <= 0)) {
+      throw new RangeError("Tap activity threshold must be positive and finite.");
+    }
+    const occupancyHysteresis = config.occupancyHysteresis ?? 0;
+    if (!Number.isFinite(occupancyHysteresis) || occupancyHysteresis < 0 || occupancyHysteresis >= occupancyThreshold) {
+      throw new RangeError("Occupancy hysteresis must be non-negative and smaller than the pressure threshold.");
+    }
+    const minimumModeHoldPurchases = config.minimumModeHoldPurchases ?? 1;
+    if (!Number.isInteger(minimumModeHoldPurchases) || minimumModeHoldPurchases < 1 || minimumModeHoldPurchases > 20) {
+      throw new RangeError("Minimum mode hold must be an integer from 1 to 20 purchase decisions.");
+    }
     adaptive = {
       occupancyThreshold,
-      highPressureOrder: validatePurchaseOrder(config.highPressureOrder, rules, "High-pressure purchase order")
+      highPressureOrder,
+      ...optionalOrders,
+      ...(expansionOccupancyThreshold === undefined ? {} : { expansionOccupancyThreshold }),
+      ...(lowFrequencyWeeklyMinutesThreshold === undefined ? {} : { lowFrequencyWeeklyMinutesThreshold }),
+      ...(tapActivityThreshold === undefined ? {} : { tapActivityThreshold }),
+      occupancyHysteresis,
+      minimumModeHoldPurchases,
+      contextual
     };
   }
-  return { order, reserveSpaceFraction, purchasesPerMinute: rate, adaptive };
+  return {
+    order,
+    reserveSpaceFraction,
+    purchasesPerMinute: rate,
+    adaptive,
+    activityContext: { ...activityContext }
+  };
 }
 
-export function selectPurchasePolicyOrder(state, policy) {
+export function selectPurchasePolicyOrder(state, policy, rules = CURRENT_RULES) {
   if (!state || !Array.isArray(state.cells) || !(state.capacity > 0)) {
     throw new TypeError("Purchase-order selection requires board cells and positive capacity.");
   }
   if (!policy || !Array.isArray(policy.order)) throw new TypeError("A resolved purchase policy is required.");
   const occupancyRatio = state.cells.length / state.capacity;
   if (!policy.adaptive) return { order: policy.order, mode: "fixed", occupancyRatio };
+
+  const adaptive = policy.adaptive;
+  const context = policy.activityContext ?? {};
   const boardBlocked = isFull(state) && !hasMergeablePair(state);
-  const highPressure = occupancyRatio + 1e-9 >= policy.adaptive.occupancyThreshold || boardBlocked;
+  const wasHighPressure = state.adaptivePolicyMode === "high-pressure";
+  const pressureThreshold = adaptive.occupancyThreshold
+    - (adaptive.contextual && wasHighPressure ? adaptive.occupancyHysteresis : 0);
+  const highPressure = occupancyRatio + 1e-9 >= pressureThreshold || boardBlocked;
+  const spaceCost = upgradeCost(rules, "space", state.upgradeLevels?.space ?? 0);
+  const spaceAffordable = Number.isFinite(spaceCost) && state.coins + 1e-9 >= spaceCost;
+  const affordableUpgradeIds = Object.keys(rules.upgrades).filter(id => {
+    const cost = upgradeCost(rules, id, state.upgradeLevels?.[id] ?? 0);
+    return Number.isFinite(cost) && state.coins + 1e-9 >= cost;
+  });
+
+  let requestedMode;
+  if (!adaptive.contextual) {
+    requestedMode = highPressure ? "high-pressure" : "normal";
+  } else if (highPressure) {
+    requestedMode = "high-pressure";
+  } else if (spaceAffordable && occupancyRatio + 1e-9 >= adaptive.expansionOccupancyThreshold) {
+    requestedMode = "expansion-ready";
+  } else if (context.tapsPerMinute >= adaptive.tapActivityThreshold) {
+    requestedMode = "tap-intensive";
+  } else if (context.activity === "session"
+    && context.weeklyActiveMinutes <= adaptive.lowFrequencyWeeklyMinutesThreshold) {
+    requestedMode = "low-frequency";
+  } else {
+    requestedMode = "normal";
+  }
+
+  const decisionCount = (state.adaptivePolicyDecisionCount ?? 0) + 1;
+  state.adaptivePolicyDecisionCount = decisionCount;
+  const previousMode = state.adaptivePolicyMode ?? null;
+  let mode = requestedMode;
+  const emergencyPressure = boardBlocked;
+  const lastModeSwitchDecision = state.adaptivePolicyLastModeSwitchDecision ?? 0;
+  const holdCount = adaptive.minimumModeHoldPurchases ?? 1;
+  if (previousMode && previousMode !== requestedMode && !emergencyPressure
+    && decisionCount - lastModeSwitchDecision < holdCount) {
+    mode = previousMode;
+  }
+
+  const switched = previousMode !== null && previousMode !== mode;
+  if (switched) {
+    state.adaptivePolicyModeSwitches = (state.adaptivePolicyModeSwitches ?? 0) + 1;
+    state.adaptivePolicyModeSwitchEvents ??= [];
+    state.adaptivePolicyModeSwitchEvents.push({
+      decision: decisionCount,
+      timeSeconds: state.timeSeconds ?? 0,
+      from: previousMode,
+      to: mode,
+      requested: requestedMode,
+      emergency: emergencyPressure
+    });
+    state.adaptivePolicyLastModeSwitchDecision = decisionCount;
+  } else if (previousMode === null) {
+    state.adaptivePolicyLastModeSwitchDecision = decisionCount;
+  }
+
+  state.adaptivePolicyMode = mode;
+  state.adaptivePolicyModeCounts ??= {};
+  state.adaptivePolicyModeCounts[mode] = (state.adaptivePolicyModeCounts[mode] ?? 0) + 1;
+
+  const orders = {
+    normal: policy.order,
+    "high-pressure": adaptive.highPressureOrder,
+    "expansion-ready": adaptive.expansionOrder ?? policy.order,
+    "low-frequency": adaptive.lowFrequencyOrder ?? policy.order,
+    "tap-intensive": adaptive.tapIntensiveOrder ?? policy.order
+  };
   return {
-    order: highPressure ? policy.adaptive.highPressureOrder : policy.order,
-    mode: highPressure ? "high-pressure" : "normal",
-    occupancyRatio
+    order: orders[mode] ?? policy.order,
+    mode,
+    requestedMode,
+    modeChanged: switched,
+    occupancyRatio,
+    capacity: state.capacity,
+    boardBlocked,
+    spaceAffordable,
+    affordableUpgradeIds,
+    weeklyActiveMinutes: context.weeklyActiveMinutes ?? null,
+    tapsPerMinute: context.tapsPerMinute ?? 0
   };
 }
 
@@ -356,7 +489,15 @@ function buyAccordingToPolicy(state, rules, policy) {
       if (reserveForSpace > 0) event.reservedForSpaceCoins = reserveForSpace;
       if (policy.adaptive) {
         event.policyMode = decision.mode;
+        event.requestedPolicyMode = decision.requestedMode;
+        event.policyModeChanged = decision.modeChanged;
         event.boardOccupancyRatioAtPurchase = round(decision.occupancyRatio, 3);
+        event.boardCapacityAtPurchase = decision.capacity;
+        event.boardBlockedAtPurchase = decision.boardBlocked;
+        event.spaceUpgradeAffordableAtDecision = decision.spaceAffordable;
+        event.affordableUpgradeIdsAtDecision = decision.affordableUpgradeIds;
+        event.weeklyActiveMinutes = decision.weeklyActiveMinutes;
+        event.tapsPerMinute = decision.tapsPerMinute;
         event.highPressureOverride = decision.mode === "high-pressure";
       }
       return;
@@ -469,9 +610,14 @@ export function simulateScenario({
     throw new RangeError("Session start hour must fit the selected session within a day.");
   }
 
+  const weeklyActiveMinutes = activity === "continuous"
+    ? 7 * 24 * 60
+    : activity === "session"
+      ? sessionMinutes * (sessionDays ?? [0, 1, 2, 3, 4, 5, 6]).length
+      : 0;
   const resolvedPurchasePolicy = resolvePurchasePolicy({
     purchaseOrder, purchasePolicy, purchasesPerMinute
-  }, rules);
+  }, rules, { activity, weeklyActiveMinutes, tapsPerMinute });
   const state = createScenarioState(rules);
   const duration = Math.max(1, Math.floor(hours * 60 * 60));
   const checkpointSeconds = new Map(CHECKPOINT_MINUTES.map(minute => [minute * 60, minute]));
@@ -645,12 +791,28 @@ export function simulateScenario({
       purchasesPerMinute: resolvedPurchasePolicy.purchasesPerMinute,
       ...(resolvedPurchasePolicy.adaptive ? {
         adaptive: {
-          occupancyThreshold: resolvedPurchasePolicy.adaptive.occupancyThreshold,
-          highPressureOrder: [...resolvedPurchasePolicy.adaptive.highPressureOrder]
-        }
+          ...resolvedPurchasePolicy.adaptive,
+          highPressureOrder: [...resolvedPurchasePolicy.adaptive.highPressureOrder],
+          ...(resolvedPurchasePolicy.adaptive.expansionOrder
+            ? { expansionOrder: [...resolvedPurchasePolicy.adaptive.expansionOrder] } : {}),
+          ...(resolvedPurchasePolicy.adaptive.lowFrequencyOrder
+            ? { lowFrequencyOrder: [...resolvedPurchasePolicy.adaptive.lowFrequencyOrder] } : {}),
+          ...(resolvedPurchasePolicy.adaptive.tapIntensiveOrder
+            ? { tapIntensiveOrder: [...resolvedPurchasePolicy.adaptive.tapIntensiveOrder] } : {})
+        },
+        activityContext: { ...resolvedPurchasePolicy.activityContext }
       } : {})
     } : null,
     purchasePolicyReserveSkips: state.purchasePolicyReserveSkips,
+    policyModeTelemetry: resolvedPurchasePolicy.adaptive ? {
+      decisionCount: state.adaptivePolicyDecisionCount,
+      modeSwitches: state.adaptivePolicyModeSwitches,
+      switchRate: state.adaptivePolicyDecisionCount
+        ? round(state.adaptivePolicyModeSwitches / state.adaptivePolicyDecisionCount, 5)
+        : 0,
+      modeCounts: { ...state.adaptivePolicyModeCounts },
+      switchEvents: state.adaptivePolicyModeSwitchEvents.map(event => ({ ...event }))
+    } : null,
     finalGemCounts,
     checkpoints: state.checkpoints,
     nonFiniteDetected: state.nonFiniteDetected,

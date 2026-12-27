@@ -46,6 +46,9 @@ node tools/economy-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
 # Search adaptive priorities that respond to board pressure
 node tools/economy-adaptive-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
 
+# Search contextual policies using capacity, sessions, tap activity, affordability, and mode stability
+node tools/economy-contextual-policy-optimize.mjs --coarse-days 7 --days 30 --finalists 4
+
 # Run economy and save-migration regression tests
 node --test tools/economy-sim.test.mjs
 

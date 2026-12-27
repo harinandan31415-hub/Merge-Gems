@@ -212,17 +212,28 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
   };
   if (policy) {
     scenario.purchaseOrder = [];
+    const adaptive = policy.adaptive ? {
+      ...policy.adaptive,
+      highPressureOrder: validateOrder(policy.adaptive.highPressureOrder)
+        .filter(id => eligibleUpgradeIds.includes(id)),
+      ...(policy.adaptive.expansionOrder ? {
+        expansionOrder: validateOrder(policy.adaptive.expansionOrder)
+          .filter(id => eligibleUpgradeIds.includes(id))
+      } : {}),
+      ...(policy.adaptive.lowFrequencyOrder ? {
+        lowFrequencyOrder: validateOrder(policy.adaptive.lowFrequencyOrder)
+          .filter(id => eligibleUpgradeIds.includes(id))
+      } : {}),
+      ...(policy.adaptive.tapIntensiveOrder ? {
+        tapIntensiveOrder: validateOrder(policy.adaptive.tapIntensiveOrder)
+          .filter(id => eligibleUpgradeIds.includes(id))
+      } : {})
+    } : null;
     scenario.purchasePolicy = {
       order: validateOrder(policy.order).filter(id => eligibleUpgradeIds.includes(id)),
       reserveSpaceFraction: policy.reserveSpaceFraction ?? 0,
       purchasesPerMinute: profile.purchasesPerMinute ?? 1,
-      ...(policy.adaptive ? {
-        adaptive: {
-          occupancyThreshold: policy.adaptive.occupancyThreshold,
-          highPressureOrder: validateOrder(policy.adaptive.highPressureOrder)
-            .filter(id => eligibleUpgradeIds.includes(id))
-        }
-      } : {})
+      ...(adaptive ? { adaptive } : {})
     };
   }
 
@@ -305,7 +316,8 @@ export function evaluatePurchasePolicyProfile(profile, policy = null, {
       upgradePurchases: result.upgradePurchases,
       irrelevantUpgradeSpend: scored.irrelevantUpgradeSpend,
       purchaseEfficiency: scored.purchaseEfficiency,
-      events: result.purchaseEvents
+      events: result.purchaseEvents,
+      adaptiveTelemetry: result.policyModeTelemetry
     },
     board: {
       status: scored.boardLock.status,

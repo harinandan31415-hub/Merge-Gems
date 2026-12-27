@@ -230,3 +230,25 @@ The deterministic search evaluates 48 bounded policies: two normal orders, two w
 Each adaptive purchase event records the active mode and the board occupancy ratio at purchase. The report compares progression quality and first-expansion/Ruby timing against policy-037, the strongest fixed-policy reference from the previous search. Timing is used only as a tie-breaker. An adaptive policy cannot be recommended if its final robust multi-profile quality score is lower than policy-037, even if its timing is faster.
 
 The adaptive policy changes only simulator purchase ordering. It does not change board rules, crate generation, upgrade costs/effects, passive income, or the live game's purchase behaviour. A recommendation is not automatically applied.
+
+
+## Contextual adaptive purchase-policy research
+
+The next strategy search extends the first board-pressure switch without changing any game-economy values. It evaluates 48 bounded policies with five signals and guardrails:
+
+- **Capacity and occupancy:** board pressure is measured as occupied cells divided by current capacity, so the trigger remains meaningful after expansion.
+- **Session frequency:** scheduled-session profiles are classified by their configured active minutes per simulated week. Continuous profiles do not get misclassified as casual sessions.
+- **Generator taps:** tap-intensive mode is considered only when the profile's configured generator-tap rate meets the candidate threshold. Profiles with no taps continue to exclude tap upgrades from eligible spending.
+- **Affordability:** expansion-ready mode can activate only when the next workbench level is currently affordable and occupancy has reached its own threshold. The simulator continues to check every upgrade's live affordability before purchase.
+- **Switch stability:** occupancy hysteresis, a minimum number of purchase decisions between mode changes, and explicit switch telemetry discourage mode flapping. A blocked full board can override the hold as an emergency pressure state.
+
+Mode precedence is blocked/high occupancy, affordable expansion under occupancy pressure, tap-intensive activity, low weekly session activity, then normal priority. The optimizer varies pressure threshold (62.5% or 75%), expansion threshold (50% or 62.5%), tap threshold (15 or 60 taps/minute), low-frequency weekly active-time cutoff (60 or 120 minutes), and mode hold (1, 3, or 5 purchase decisions). Each candidate uses explicit normal, pressure, expansion, low-frequency, and tap-intensive upgrade orders.
+
+The contextual optimizer compares every finalist across the same eight 30-day profiles against three controls: current per-profile purchase priorities, fixed-policy-037, and adaptive-013. A recommendation must meet all of these gates:
+
+1. Aggregate quality is no lower than both fixed-policy-037 and adaptive-013.
+2. No final player-profile quality score is lower than the best result among the current, fixed, and adaptive-013 controls for that profile.
+3. Every profile's observed policy-mode switch rate is no greater than 5% of purchase decisions.
+4. The result demonstrates a meaningful quality or robust timing improvement over adaptive-013.
+
+The report includes per-profile mode decision counts, switch counts/rates, mode counts, switch events, and score guard results. A failed gate blocks a recommendation; the best observed candidate remains research-only. The current economy fingerprint is recorded and the economyConfigurationOptimized and liveEconomyMutated flags remain false. These profiles are deterministic design scenarios, not actual player telemetry. No live upgrade order, economy value, or browser-game behaviour is changed by this search.

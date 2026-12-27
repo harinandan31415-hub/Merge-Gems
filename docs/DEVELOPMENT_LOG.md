@@ -1,3 +1,11 @@
+## 2026-12-27 — Context-aware adaptive purchase-policy research
+
+- Extended simulator adaptive policies with capacity-relative board pressure, occupancy hysteresis, affordable-expansion readiness, scheduled-session frequency, and generator-tap activity modes.
+- Added a minimum mode-hold rule with an emergency full-board override, plus purchase-decision/mode-switch telemetry including affordability context and per-profile switch rates.
+- Added a bounded 48-candidate contextual optimizer. It compares 30-day finalists against current per-profile priorities, fixed-policy-037, and adaptive-013 across eight player profiles.
+- A recommendation now requires aggregate non-regression, no profile-level quality regression against the strongest existing control, a maximum 5% mode-switch rate in every profile, and a meaningful quality or robust timing improvement.
+- Added simulator/contextual optimizer regression tests, CI execution and artifact upload, and methodology documentation. Economy values and live purchase behaviour remain unchanged.
+
 ## 2026-12-27 — Adaptive board-pressure-aware purchase strategies
 
 - Extended simulator purchase policies with a deterministic occupancy-threshold switch between a normal order and a workbench-first high-pressure order. A completely full board without a mergeable pair activates pressure mode even at a 100% threshold.
