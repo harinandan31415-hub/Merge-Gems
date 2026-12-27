@@ -4,20 +4,25 @@ import { GEMS } from "../src/js/data/gems.js";
 import {
   DUST_EXPANSION_COSTS,
   DUST_EXPANSION_CANDIDATES,
+  DUST_EXPANSION_ESCALATING_POLICIES,
   createDustExpansionResearchReport,
   formatDustExpansionResearchReport
 } from "./economy-dust-expansion-research.mjs";
 
-test("Dust expansion research covers a control and four bounded cell costs", () => {
-  assert.deepEqual(DUST_EXPANSION_COSTS, [25, 50, 100, 200]);
-  assert.deepEqual(DUST_EXPANSION_CANDIDATES.map(candidate => candidate.id), [
-    "no-expansion",
-    "dust-space-25",
-    "dust-space-50",
-    "dust-space-100",
-    "dust-space-200"
+test("Dust expansion research covers high fixed prices and escalating cost models", () => {
+  assert.deepEqual(DUST_EXPANSION_COSTS, [25, 50, 100, 200, 400, 800, 1600, 3200]);
+  assert.deepEqual(DUST_EXPANSION_ESCALATING_POLICIES, [
+    { costDust: 25, costGrowth: 1.5 },
+    { costDust: 25, costGrowth: 2 },
+    { costDust: 50, costGrowth: 1.5 },
+    { costDust: 100, costGrowth: 1.5 }
   ]);
+  assert.equal(DUST_EXPANSION_CANDIDATES.length, 13);
   assert.equal(DUST_EXPANSION_CANDIDATES[0].policy, null);
+  assert.deepEqual(DUST_EXPANSION_CANDIDATES.slice(1, 9).map(candidate => candidate.policy.costDust),
+    DUST_EXPANSION_COSTS);
+  assert.deepEqual(DUST_EXPANSION_CANDIDATES.slice(9).map(candidate => candidate.policy),
+    DUST_EXPANSION_ESCALATING_POLICIES);
 });
 
 test("Dust expansion report is deterministic, preserves gems, and compares every supplied profile", () => {
@@ -33,8 +38,13 @@ test("Dust expansion report is deterministic, preserves gems, and compares every
   assert.deepEqual(first, second);
   assert.equal(first.experiment.extensionDepth, 4);
   assert.equal(first.experiment.researchOnlyExtensionGems, true);
-  assert.equal(first.experiment.candidateCount, 5);
-  assert.deepEqual(first.experiment.expansionCostsDustPerCell, [25, 50, 100, 200]);
+  assert.equal(first.experiment.candidateCount, 13);
+  assert.deepEqual(first.experiment.expansionPricingModels.slice(0, 8).map(model => model.baseCostDust),
+    DUST_EXPANSION_COSTS);
+  assert.deepEqual(first.experiment.expansionPricingModels[8].costSequenceThroughEightCells,
+    [25, 38, 57, 85, 127, 190, 285, 428]);
+  assert.deepEqual(first.experiment.expansionPricingModels[9].costSequenceThroughEightCells,
+    [25, 50, 100, 200, 400, 800, 1600, 3200]);
   assert.equal(first.experiment.expansionCountsAsManualAction, true);
   assert.equal(first.experiment.expansionCountsAsMeaningfulGemProgress, false);
   assert.equal(first.experiment.gemsAreRecycled, false);
@@ -58,6 +68,7 @@ test("Dust expansion report is deterministic, preserves gems, and compares every
       assert.equal(typeof profile.highestGemIndexGain, "number");
       assert.equal(typeof profile.additionalCoinsEarned, "number");
       assert.equal(typeof profile.DustSpent, "number");
+      assert.ok(Array.isArray(profile.expansionCostHistory));
     }
   }
 });
@@ -73,6 +84,16 @@ test("Dust expansion report rejects invalid extension depths and malformed candi
       candidates: [
         DUST_EXPANSION_CANDIDATES[0],
         { id: "bad-cost", label: "Bad cost", policy: { costDust: 0 } }
+      ]
+    }),
+    /Expansion candidates/
+  );
+  assert.throws(
+    () => createDustExpansionResearchReport({
+      days: 1,
+      candidates: [
+        DUST_EXPANSION_CANDIDATES[0],
+        { id: "bad-growth", label: "Bad growth", policy: { costDust: 25, costGrowth: 5 } }
       ]
     }),
     /Expansion candidates/
@@ -93,5 +114,5 @@ test("Dust expansion formatter reports blocked time, capacity, progression, and 
   const summaryHeader = formatted.split("\n").find(line => line.startsWith("| Candidate | Profiles"));
   const profileHeader = formatted.split("\n").find(line => line.startsWith("| Candidate | Profile |"));
   assert.equal(summaryHeader.split("|").length - 2, 8);
-  assert.equal(profileHeader.split("|").length - 2, 13);
+  assert.equal(profileHeader.split("|").length - 2, 14);
 });
