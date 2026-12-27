@@ -252,3 +252,10 @@ The contextual optimizer compares every finalist across the same eight 30-day pr
 4. The result demonstrates a meaningful quality or robust timing improvement over adaptive-013.
 
 The report includes per-profile mode decision counts, switch counts/rates, mode counts, switch events, and score guard results. A failed gate blocks a recommendation; the best observed candidate remains research-only. The current economy fingerprint is recorded and the economyConfigurationOptimized and liveEconomyMutated flags remain false. These profiles are deterministic design scenarios, not actual player telemetry. No live upgrade order, economy value, or browser-game behaviour is changed by this search.
+
+
+### 2026-12-27 contextual search result
+
+The completed CI search screened 48 contextual policies over seven days and six profiles (306 coarse simulations), then evaluated four finalists over 30 days and eight profiles (56 final simulations including the three controls). The best finalist was contextual-033: 75% board-pressure threshold, 50% expansion-ready occupancy threshold, tap-intensive mode at 60 taps/minute, low-frequency cutoff of 60 weekly active minutes, 6.25 percentage-point occupancy hysteresis, and a five-purchase-decision minimum mode hold.
+
+The best contextual quality score was 950.22/1000, exactly tying both fixed-policy-037 and adaptive-013. All eight profile quality guards passed with scores identical to adaptive-013, and the maximum profile switch rate was 2.667%, below the 5% limit. However, the robust timing gain against adaptive-013 was -0.03314 (mean -0.00637; worst -0.08284). The 30-minute daily profile reached Ruby at 18,739.17 minutes versus 17,305.50 minutes for adaptive-013, about 23.9 hours later. Thus the meaningful-improvement gate failed and the report produced no recommendation. The contextual policy remains research-only; no game-economy or live purchase configuration was changed.

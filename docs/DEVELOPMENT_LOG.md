@@ -5,6 +5,7 @@
 - Added a bounded 48-candidate contextual optimizer. It compares 30-day finalists against current per-profile priorities, fixed-policy-037, and adaptive-013 across eight player profiles.
 - A recommendation now requires aggregate non-regression, no profile-level quality regression against the strongest existing control, a maximum 5% mode-switch rate in every profile, and a meaningful quality or robust timing improvement.
 - Added simulator/contextual optimizer regression tests, CI execution and artifact upload, and methodology documentation. Economy values and live purchase behaviour remain unchanged.
+- CI result: 48 candidates screened over seven days/six profiles (306 simulations); four finalists and three controls evaluated over 30 days/eight profiles (56 simulations). Best contextual result tied fixed-policy-037 and adaptive-013 at 950.22/1000, passed all profile guards, and stayed below the 5% mode-switch limit (2.667% maximum), but robust timing was worse (-0.03314) and one daily profile reached Ruby about 23.9 hours later. No contextual policy was recommended; live economy settings were not changed.
 
 ## 2026-12-27 — Adaptive board-pressure-aware purchase strategies
 
