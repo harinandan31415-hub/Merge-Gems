@@ -333,6 +333,44 @@ export function createPurchasePolicyReport({
   }).sort((left, right) => comparePurchasePolicyEvaluations(left.final, right.final));
 
   const best = finalistResults[0] ?? null;
+  const coarsePool = [controlCoarse, ...coarseResults];
+  const coarseProfileLeaders = Object.fromEntries(searchProfiles.map(profile => {
+    const rankedForProfile = coarsePool.map(candidate => ({
+      id: candidate.id,
+      label: candidate.label,
+      policy: candidate.policy,
+      qualityScore: candidate.profileResults[profile.key].qualityScore
+    })).sort((left, right) =>
+      right.qualityScore - left.qualityScore || left.id.localeCompare(right.id)
+    );
+    const leader = rankedForProfile[0];
+    return [profile.key, {
+      ...leader,
+      currentPolicyScore: controlCoarse.profileResults[profile.key].qualityScore,
+      improvementOverCurrentPolicy: round(
+        leader.qualityScore - controlCoarse.profileResults[profile.key].qualityScore, 2
+      )
+    }];
+  }));
+  const finalPool = [controlFinal, ...finalistResults.map(item => item.final)];
+  const finalProfileLeaders = Object.fromEntries(finalProfiles.map(profile => {
+    const rankedForProfile = finalPool.map(candidate => ({
+      id: candidate.id,
+      label: candidate.label,
+      policy: candidate.policy,
+      qualityScore: candidate.profileResults[profile.key].qualityScore
+    })).sort((left, right) =>
+      right.qualityScore - left.qualityScore || left.id.localeCompare(right.id)
+    );
+    const leader = rankedForProfile[0];
+    return [profile.key, {
+      ...leader,
+      currentPolicyScore: controlFinal.profileResults[profile.key].qualityScore,
+      improvementOverCurrentPolicy: round(
+        leader.qualityScore - controlFinal.profileResults[profile.key].qualityScore, 2
+      )
+    }];
+  }));
   const delta = best ? round(best.final.qualityScore - controlFinal.qualityScore, 2) : null;
   const recommendation = best && delta > 0
     ? {
@@ -377,7 +415,9 @@ export function createPurchasePolicyReport({
       final: controlFinal
     },
     rankedCandidates: coarseResults,
+    coarseProfileLeaders,
     finalists: finalistResults,
+    finalProfileLeaders,
     recommendation,
     comparison: {
       bestFinalistQualityScore: best?.final.qualityScore ?? null,
@@ -438,14 +478,26 @@ function parseArguments(args) {
   const options = { coarseDays: 7, days: 30, finalists: 4, out: "purchase-policy-report.json", json: false, help: false };
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
-    const next = args[index + 1];
-    if (arg === "--help" || arg === "-h") options.help = true;
-    else if (arg === "--json") options.json = true;
-    else if (arg === "--coarse-days") options.coarseDays = Number(next), index++;
-    else if (arg === "--days") options.days = Number(next), index++;
-    else if (arg === "--finalists") options.finalists = Number(next), index++;
-    else if (arg === "--out") options.out = next, index++;
-    else throw new Error("Unknown argument: " + arg);
+    if (arg === "--help" || arg === "-h") {
+      options.help = true;
+    } else if (arg === "--json") {
+      options.json = true;
+    } else if (["--coarse-days", "--days", "--finalists", "--out"].includes(arg)) {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("--")) {
+        throw new Error("Missing value for " + arg);
+      }
+      if (arg === "--coarse-days") options.coarseDays = Number(value);
+      else if (arg === "--days") options.days = Number(value);
+      else if (arg === "--finalists") options.finalists = Number(value);
+      else options.out = value;
+      index++;
+    } else {
+      throw new Error("Unknown argument: " + arg);
+    }
+  }
+  if (typeof options.out !== "string" || options.out.trim() === "") {
+    throw new RangeError("--out must be a non-empty file path.");
   }
   if (!options.help && (!Number.isInteger(options.coarseDays) || options.coarseDays < 7 || options.coarseDays > 14)) {
     throw new RangeError("--coarse-days must be an integer from 7 to 14.");

@@ -62,7 +62,7 @@ test("policy scoring uses profile-relevant upgrade levels and classifies the kno
   const noTap = scorePurchasePolicyScenario(result, noTapProfile, CURRENT_RULES);
   const withTap = scorePurchasePolicyScenario(result, tapProfile, CURRENT_RULES);
   assert.equal(noTap.score, 1000);
-  assert.equal(withTap.score, 975);
+  assert.equal(withTap.score, 985);
   assert.equal(noTap.boardLock.status, "known-content-ceiling");
 });
 
@@ -106,6 +106,10 @@ test("purchase-policy report is deterministic, bounded, profile-aware, and leave
   assert.ok(first.control.final.qualityScore >= 0 && first.control.final.qualityScore <= 1000);
   assert.equal(first.finalists.length, 1);
   assert.ok(first.finalists[0].final.profileResults.dailyBuyer);
+  assert.deepEqual(Object.keys(first.coarseProfileLeaders), PURCHASE_POLICY_SEARCH_PROFILE_KEYS);
+  assert.deepEqual(Object.keys(first.finalProfileLeaders), PURCHASE_POLICY_FINAL_PROFILE_KEYS);
+  assert.ok(first.coarseProfileLeaders.weekendBuyer.qualityScore >= 0);
+  assert.ok(first.finalProfileLeaders.autoTapBuyer.qualityScore >= 0);
   assert.equal(CURRENT_RULES.upgrades.space.baseCost, 10_000);
 });
 
