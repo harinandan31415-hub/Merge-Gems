@@ -66,6 +66,15 @@ export const CHECKPOINT_MINUTES = Object.freeze([5, 15, 30, 60, 120, 240, 480, 1
 const round = (value, digits = 2) => Number(value.toFixed(digits));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+export function getDustExpansionCost(costDust, costGrowth = 1, expansionsBought = 0) {
+  if (!Number.isInteger(costDust) || costDust < 1
+    || !Number.isFinite(costGrowth) || costGrowth < 1 || costGrowth > 4
+    || !Number.isInteger(expansionsBought) || expansionsBought < 0) {
+    throw new RangeError("Dust expansion cost requires a positive integer base, growth from 1 to 4, and a non-negative integer expansion count.");
+  }
+  return Math.ceil(costDust * costGrowth ** expansionsBought);
+}
+
 export function upgradeCost(rules, id, level) {
   return getUpgradeCost(id, level, rules.upgrades);
 }
@@ -113,6 +122,7 @@ function createScenarioState(rules) {
     dustSpent: 0,
     dustExpansionSpent: 0,
     dustExpansions: 0,
+    dustExpansionCostHistory: [],
     lastDustExpansionSecond: null,
     maxCapacity: rules.maxCapacity,
     recycledGems: 0,
@@ -263,14 +273,22 @@ function performBoardAction(state, catalog, reclaimPolicy = null, dustExpansionP
     return "merge";
   }
   if (dustExpansionPolicy && isFull(state) && !hasMergeablePair(state, catalog)
-    && state.capacity < state.maxCapacity && state.dust >= dustExpansionPolicy.costDust) {
-    state.capacity++;
-    state.dust -= dustExpansionPolicy.costDust;
-    state.dustExpansionSpent += dustExpansionPolicy.costDust;
-    state.dustExpansions++;
-    state.lastDustExpansionSecond = state.timeSeconds;
-    state.selectedGem = null;
-    return "expand";
+    && state.capacity < state.maxCapacity) {
+    const cost = getDustExpansionCost(
+      dustExpansionPolicy.costDust,
+      dustExpansionPolicy.costGrowth,
+      state.dustExpansions
+    );
+    if (state.dust >= cost) {
+      state.capacity++;
+      state.dust -= cost;
+      state.dustExpansionSpent += cost;
+      state.dustExpansionCostHistory.push(cost);
+      state.dustExpansions++;
+      state.lastDustExpansionSecond = state.timeSeconds;
+      state.selectedGem = null;
+      return "expand";
+    }
   }
 
   if (reclaimPolicy && isFull(state) && !hasMergeablePair(state, catalog)
@@ -743,7 +761,12 @@ export function simulateScenario({
       || !Number.isInteger(dustExpansionPolicy.costDust) || dustExpansionPolicy.costDust < 1) {
       throw new RangeError("Dust expansion policy requires a positive integer Dust cost.");
     }
-    resolvedDustExpansionPolicy = { costDust: dustExpansionPolicy.costDust };
+    const costGrowth = dustExpansionPolicy.costGrowth ?? 1;
+    getDustExpansionCost(dustExpansionPolicy.costDust, costGrowth, 0);
+    resolvedDustExpansionPolicy = {
+      costDust: dustExpansionPolicy.costDust,
+      costGrowth
+    };
   }
   const state = createScenarioState(rules);
   const duration = Math.max(1, Math.floor(hours * 60 * 60));
@@ -879,6 +902,7 @@ export function simulateScenario({
     dustSpent: state.dustSpent,
     dustExpansions: state.dustExpansions,
     dustExpansionSpent: state.dustExpansionSpent,
+    dustExpansionCostHistory: [...state.dustExpansionCostHistory],
     lastDustExpansionMinute: state.lastDustExpansionSecond === null ? null : round(state.lastDustExpansionSecond / 60, 2),
     lastBoardRecoveryMinute: state.lastBoardRecoverySecond === null ? null : round(state.lastBoardRecoverySecond / 60, 2),
     highestGem: highestGem < 0 ? "None" : catalog.gemDefinitions[highestGem].name,
