@@ -39,12 +39,12 @@ test("Dust expansion report is deterministic, preserves gems, and compares every
   assert.equal(first.experiment.extensionDepth, 4);
   assert.equal(first.experiment.researchOnlyExtensionGems, true);
   assert.equal(first.experiment.candidateCount, 15);
-  assert.deepEqual(first.experiment.expansionPricingModels.slice(0, 8).map(model => model.baseCostDust),
-    DUST_EXPANSION_COSTS);
-  assert.deepEqual(first.experiment.expansionPricingModels[8].costSequenceThroughEightCells,
-    [25, 38, 57, 85, 127, 190, 285, 428]);
-  assert.deepEqual(first.experiment.expansionPricingModels[9].costSequenceThroughEightCells,
-    [25, 50, 100, 200, 400, 800, 1600, 3200]);
+  assert.deepEqual(first.experiment.expansionPricingModels.slice(0, DUST_EXPANSION_COSTS.length)
+    .map(model => model.baseCostDust), DUST_EXPANSION_COSTS);
+  assert.deepEqual(first.experiment.expansionPricingModels[DUST_EXPANSION_COSTS.length]
+    .costSequenceThroughEightCells, [25, 38, 57, 85, 127, 190, 285, 428]);
+  assert.deepEqual(first.experiment.expansionPricingModels[DUST_EXPANSION_COSTS.length + 1]
+    .costSequenceThroughEightCells, [25, 50, 100, 200, 400, 800, 1600, 3200]);
   assert.equal(first.experiment.expansionCountsAsManualAction, true);
   assert.equal(first.experiment.expansionCountsAsMeaningfulGemProgress, false);
   assert.equal(first.experiment.gemsAreRecycled, false);
