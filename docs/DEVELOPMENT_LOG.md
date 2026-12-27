@@ -189,3 +189,11 @@
 - Recorded a significant earned-currency side effect: +4 raised total earned coins by 47.6%–473.5% in the continuous/manual/automated intensive profiles; +6 raised the explicit stress profile by 557.6%. All figures are simulator output, not player telemetry.
 - Carry +4 forward as an initial content-depth research candidate, not a live design decision. Next investigate a bounded Crystal-Dust-powered board-recovery mechanic separately.
 - No live economy values, gem definitions, save data, UI, or player-facing behaviour changed.
+
+
+## 2026-12-27 — Crystal Dust reclamation research harness
+
+- Added an opt-in simulator-only board-reclamation policy that consumes Dust to remove one gem only when the board is full and has no mergeable pair.
+- Compared highest-tier and lowest-tier sacrifice strategies at 1- and 3-Dust costs; reclamation consumes a manual board action and is tracked separately from meaningful gem progression.
+- Added simulator regression tests, an eight-profile 30-day research runner, and a dedicated CI JSON artifact.
+- No live Dust spending, UI action, gem data, economy parameter, save format, or player-facing behaviour was changed.

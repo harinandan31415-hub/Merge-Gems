@@ -409,3 +409,20 @@ There is also a material economy side effect. Because additional merge destinati
 The +6 candidate raised the stress-profile earned currency by +557.6% relative to the current chain. These are deterministic simulator results, not player telemetry. They demonstrate that a content extension also changes long-run currency supply and must be evaluated alongside future shop sinks, upgrades, and rewards.
 
 **Research direction, not a live recommendation:** carry +4 forward as the initial content-depth candidate; retain +6 as an extreme-throughput comparison. Do not select final tier identities, facts, rewards, or live income tuning yet. The next separate investigation should target recoverable board stalls for casual/no-purchase play, including whether the currently unused Crystal Dust can support a carefully bounded board-recovery action. Any such action must be simulated independently and together with the post-Ruby extension before changing gameplay.
+
+
+## Crystal Dust board-reclamation research
+
+The existing game awards Crystal Dust for merges but does not currently spend it. This research evaluates a proposed board-recovery action: when the board is full and no mergeable pair exists, recycle one gem to free a cell by spending Dust.
+
+Run:
+
+    node tools/economy-reclaim-research.mjs --days 30
+
+The simulator compares the current rules against four research-only policies: recycle the highest-tier or lowest-tier gem for either 1 or 3 Dust. The action consumes one of the profile's existing manual board actions. It is only eligible on a full board with no mergeable pair and sufficient Dust. Recycling does not award coins, does not change capacity, and does not count as meaningful gem progression. The report tracks the removed gem species, Dust spent and remaining, board blockage, discovery progress, and currency effects.
+
+The 30-day profile set covers 5-, 15-, and 30-minute daily casual sessions, three-day and weekend casual schedules, and 5-, 15-, and 30-minute daily buyers. The policy is a simulator-assisted target-selection upper bound, not a claim that players would always choose the same gem to sacrifice.
+
+The research is separate from the post-Ruby extension study. It uses the current ten-gem catalog so that its first comparison isolates board recovery rather than combining multiple rule changes. The CI workflow uploads the JSON result as `merge-gems-dust-reclaim-research`.
+
+No live game action, UI, Dust economy, save schema, gem definition, or upgrade setting changes as a result of running this experiment.

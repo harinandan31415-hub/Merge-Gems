@@ -64,6 +64,9 @@ node --test tools/economy-sim.test.mjs
 # Run research-only post-Ruby content-depth comparisons
 node tools/economy-progression-research.mjs --days 30
 
+# Compare Dust-powered board reclamation strategies
+node tools/economy-reclaim-research.mjs --days 30
+
 # Run real-UI Chromium checks at desktop and mobile viewports
 node tools/browser-qa.mjs
 ```

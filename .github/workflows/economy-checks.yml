@@ -32,7 +32,7 @@ jobs:
           chrome-version: stable
 
       - name: Run economy, optimizer, and long-horizon unit tests
-        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs tools/economy-long-horizon.test.mjs tools/economy-policy-optimize.test.mjs tools/economy-adaptive-policy-optimize.test.mjs tools/economy-adaptive-pressure-refine.test.mjs tools/economy-adaptive-pressure-stability-ablation.test.mjs tools/economy-adaptive-pressure-robustness.test.mjs tools/economy-contextual-policy-optimize.test.mjs tools/economy-progression-research.test.mjs
+        run: node --test tools/economy-sim.test.mjs tools/economy-optimize.test.mjs tools/economy-long-horizon.test.mjs tools/economy-policy-optimize.test.mjs tools/economy-adaptive-policy-optimize.test.mjs tools/economy-adaptive-pressure-refine.test.mjs tools/economy-adaptive-pressure-stability-ablation.test.mjs tools/economy-adaptive-pressure-robustness.test.mjs tools/economy-contextual-policy-optimize.test.mjs tools/economy-progression-research.test.mjs tools/economy-reclaim-research.test.mjs
 
       - name: Reproduce baseline and sensitivity targets
         run: |
@@ -77,6 +77,17 @@ jobs:
         with:
           name: merge-gems-progression-research
           path: ${{ runner.temp }}/merge-gems-progression-research.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run 30-day Crystal Dust reclamation research
+        run: node tools/economy-reclaim-research.mjs --days 30 --out "$RUNNER_TEMP/merge-gems-dust-reclaim-research.json"
+
+      - name: Upload Crystal Dust reclamation research
+        uses: actions/upload-artifact@v4
+        with:
+          name: merge-gems-dust-reclaim-research
+          path: ${{ runner.temp }}/merge-gems-dust-reclaim-research.json
           if-no-files-found: error
           retention-days: 14
 
