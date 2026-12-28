@@ -14,7 +14,8 @@ Merge Gems is a cozy browser-based idle puzzle game: open crates, discover real-
 - No open PR was found during the 2026-12-28 check. Recheck live state before any PR operation.
 
 ## Read order
-1. `docs/SESSION_HANDOFF.md` — latest working state and next action.
+1. `docs/ACTIVE_GOAL.md` — the current objective, completion criteria, progress, blockers, and next action. It is authoritative for what we are trying to accomplish now.
+2. `docs/SESSION_HANDOFF.md` — latest working state and next action.
 2. `README.md` — architecture, run instructions, and test/simulation commands.
 3. `docs/GAME_DESIGN.md` — accepted game rules and design pillars.
 4. `docs/ROADMAP.md` — milestones and unimplemented features.
@@ -41,5 +42,12 @@ Merge Gems is a cozy browser-based idle puzzle game: open crates, discover real-
 ## Current direction
 Milestone 1 (first playable) is complete. Milestone 2 and later content remain on the roadmap. Recent work expanded research-only analysis of board recovery, Crystal Dust use, purchase priorities, and post-Ruby content depth. These studies did not change player-facing behavior or live economy settings.
 
+## Goal workflow
+- The active objective lives in `docs/ACTIVE_GOAL.md`; one active goal per project unless the user explicitly requests otherwise.
+- “Let's continue with Merge Gems” resumes this repository and loads its active goal.
+- Once the project is established in a conversation, “Let's continue our work” continues the same goal. Adding “fast” means prioritize the next valuable action and keep explanations concise, without skipping safety or validation.
+- Support natural-language goal operations: set a new goal, report goal status, pause, resume, change, and complete after verifying the definition of done.
+- Update the active goal and session handoff during substantial work. Archive materially replaced goals under `docs/goals/archive/` when useful.
+
 ## Resume
-Verify live `v1-next` HEAD and CI, then read `docs/SESSION_HANDOFF.md`. Work only on `v1-next`; update the handoff before ending a substantial session.
+Verify live `v1-next` HEAD and CI, read `docs/ACTIVE_GOAL.md`, then read `docs/SESSION_HANDOFF.md`. Work only on `v1-next`; update both files before ending a substantial session.

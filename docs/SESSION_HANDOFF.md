@@ -2,6 +2,9 @@
 
 Last updated: 2026-12-28
 
+## Active goal
+No development goal is currently assigned. See [`docs/ACTIVE_GOAL.md`](ACTIVE_GOAL.md). Do not infer a new feature priority from the roadmap; establish the next goal from the user's request.
+
 ## Live repository checkpoint
 - Repository: `harinandan31415-hub/Merge-Gems`
 - Working branch: `v1-next`
@@ -13,7 +16,7 @@ Last updated: 2026-12-28
 - This handoff and the root `AI_CONTEXT.md` are context-only documentation; their commits are subsequent to the recorded code checkpoint.
 
 ## Objective
-Continue development of the cozy browser-based gem-merging idle puzzle game while preserving its accepted game rules and using automated evidence rather than time-consuming manual balance tuning.
+The long-term product objective is to continue development of the cozy browser-based gem-merging idle puzzle game while preserving accepted game rules and using automated evidence rather than time-consuming manual balance tuning. The current active development goal is unset; read `docs/ACTIVE_GOAL.md` before selecting work.
 
 ## Current implementation
 - The game is a native HTML/CSS/JavaScript module project.
@@ -55,7 +58,7 @@ See the current `README.md` for the authoritative list. Common checks include:
 No active code blocker or selected next feature was established by the current context-maintenance request. Do not invent a product priority; use the user's next task to choose the roadmap/research direction.
 
 ## Next action
-For the next Merge Gems task, verify the live `v1-next` HEAD and current CI first. Then read the relevant roadmap/design/economy sections and implement only the requested next step. For economy work, prefer deterministic simulation and optimizer-based comparison over extended manual play-testing.
+No active goal is currently set. When the user establishes one, verify the live `v1-next` HEAD and current CI first. Then read the relevant roadmap/design/economy sections and implement only the requested next step. For economy work, prefer deterministic simulation and optimizer-based comparison over extended manual play-testing.
 
 ## References
 - [Repository](https://github.com/harinandan31415-hub/Merge-Gems)
