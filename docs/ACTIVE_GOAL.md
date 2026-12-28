@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-28
 
-<escape>Status: NO ACTIVE GOAL</escape>
+**Status:** NO ACTIVE GOAL
 
 ## Active objective
 
